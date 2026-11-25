@@ -1,3 +1,4 @@
+import Collections from '../features/collections/App';
 import { itemImageSource, resolveImageUri } from '../features/collections/photoSource';
 import { router, useLocalSearchParams } from 'expo-router';
 import { processPhoto, importPhotoUrl } from '../features/recognition/photoService';
@@ -18,6 +19,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { WARDROBE as DEMO_ITEMS } from '../features/suggest/outfitRecommendations';
 import {
   OCCASIONS,
@@ -123,6 +125,48 @@ function ChoiceRow({ label, values, selected, onSelect, multi = false }) {
   );
 }
 
+function FilterDropdown({ label, options, selected, expanded, onToggle, onSelect }) {
+  const selectedLabel = options.find((option) => option.value === selected)?.label ?? '';
+
+  return (
+    <View style={styles.filterDropdownGroup}>
+      <Text style={styles.filterDropdownLabel}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${selectedLabel}`}
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        style={styles.filterDropdownTrigger}
+      >
+        <Text numberOfLines={1} style={styles.filterDropdownValue}>{selectedLabel}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.green} />
+      </Pressable>
+      {expanded ? (
+        <ScrollView
+          style={styles.filterDropdownMenu}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+        >
+          {options.map((option) => (
+            <Pressable
+              key={String(option.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: option.value === selected }}
+              onPress={() => onSelect(option.value)}
+              style={styles.filterDropdownOption}
+            >
+              <Text style={styles.filterDropdownOptionText}>{option.label}</Text>
+              {option.value === selected ? (
+                <Ionicons name="checkmark" size={16} color={COLORS.green} />
+              ) : null}
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 function WardrobeCard({ item, mode, onEdit, onToggleAvailability, onDelete, photoMissing }) {
   return (
     <View style={styles.itemCard}>
@@ -197,6 +241,7 @@ export default function WardrobeScreen({
   const [fitFilter, setFitFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [availabilityFilter, setAvailabilityFilter] = useState(null);
+  const [openFilter, setOpenFilter] = useState('');
   const [sort, setSort] = useState('recent');
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(null);
@@ -508,10 +553,46 @@ export default function WardrobeScreen({
   const dynamicFits = [...new Set(allItems.map((item) => item.fit).filter(Boolean))];
   const dynamicTypes = [...new Set(allItems.map((item) => item.clothingType).filter(Boolean))];
 
+  const wardrobeTabs = (
+    <View style={styles.tabRow}>
+      {[
+        { id: 'active', label: mode === 'demo' ? 'Demo pieces' : `My Pieces (${wardrobeState.personalItems.length})` },
+        { id: 'collections', label: 'Wishlist' },
+        ...(mode === 'personal' ? [{ id: 'deleted', label: `Recently Deleted (${wardrobeState.recentlyDeleted.length})` }] : []),
+      ].map((tab) => {
+        const selected = tab.id === view || (tab.id === 'active' && view === 'edit');
+        return (
+          <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected }}
+            onPress={() => { if (view === 'edit') closeForm(); setView(tab.id); }}
+            style={[styles.tab, selected && styles.tabSelected]}>
+            <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{tab.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      {view === 'collections' ? (
+        <>
+          <View style={styles.content}>
+            <View style={styles.topBar}>
+              <Pressable accessibilityRole="button" onPress={onClose} style={styles.backButton}>
+                <Text style={styles.backText}>‹ Suggest</Text>
+              </Pressable>
+              <Text style={styles.brandCaption}>WARDROBE</Text>
+            </View>
+            <View style={styles.hero}>
+              <Text accessibilityRole="header" style={styles.title}>Wishlist.</Text>
+              <Text style={styles.subtitle}>Manage pieces you want to add to your closet.</Text>
+            </View>
+            {wardrobeTabs}
+          </View>
+          <Collections embedded />
+        </>
+      ) : <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
           <View style={styles.topBar}>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.backButton}>
@@ -538,7 +619,6 @@ export default function WardrobeScreen({
             </Text>
           </View>
 
-          <ActionButton title="Collections & wishlist · favorites, laundry and more" secondary onPress={() => router.push('/collections')} />
           <View style={styles.modeRow}>
             <Pressable
               accessibilityRole="button"
@@ -559,30 +639,7 @@ export default function WardrobeScreen({
             </Pressable>
           </View>
 
-          <View style={styles.tabRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: view !== 'deleted' }}
-              onPress={() => setView('active')}
-              style={[styles.tab, view !== 'deleted' && styles.tabSelected]}
-            >
-              <Text style={[styles.tabText, view !== 'deleted' && styles.tabTextSelected]}>
-                {mode === 'demo' ? 'Demo pieces' : `My pieces (${wardrobeState.personalItems.length})`}
-              </Text>
-            </Pressable>
-            {mode === 'personal' ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: view === 'deleted' }}
-                onPress={() => setView('deleted')}
-                style={[styles.tab, view === 'deleted' && styles.tabSelected]}
-              >
-                <Text style={[styles.tabText, view === 'deleted' && styles.tabTextSelected]}>
-                  Recently Deleted ({wardrobeState.recentlyDeleted.length})
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
+          {wardrobeTabs}
 
           {storageError ? <Text accessibilityRole="alert" style={styles.errorBanner}>{storageError}</Text> : null}
           {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
@@ -640,7 +697,7 @@ export default function WardrobeScreen({
               {['top', 'bottom', 'layer'].includes(form.category) ? (
                 <ChoiceRow
                   label="Fit"
-                  values={FITS}
+                  values={[...new Set([...FITS, form.recognizedFit].filter(Boolean))]}
                   selected={form.fit}
                   onSelect={(value) => updateForm('fit', form.fit === value ? '' : value)}
                 />
@@ -742,7 +799,11 @@ export default function WardrobeScreen({
               <TextInput accessibilityLabel="Direct clothing image URL" value={photoUrl} onChangeText={setPhotoUrl} placeholder="https://…/clothing.jpg" style={styles.textInput} />
               <ActionButton title="Import image URL" onPress={importUrl} disabled={busy || !photoUrl.trim()} secondary />
               {photoDraftUri ? <ActionButton title={busy ? 'Processing photo…' : 'Recognize clothing'} onPress={recognizePhoto} disabled={busy} secondary /> : null}
-              {form.recognition ? <View><Text style={styles.formIntro}>Review AI details before saving. Choose suitable occasions below so this piece can appear in recommendations.</Text><Text style={styles.itemMeta}>{JSON.stringify(form.recognition, null, 2)}</Text></View> : null}
+              {form.recognition ? (
+                <Text style={styles.formIntro}>
+                  Recognition suggestions have been added to the fields above. Review and adjust them before saving.
+                </Text>
+              ) : null}
               {photoDraftUri ? (
                 <Image
                   accessibilityLabel="Preview of the clothing photo"
@@ -847,57 +908,77 @@ export default function WardrobeScreen({
                   <ActionButton title="+ Add" onPress={openNewItem} />
                 </View>
               ) : null}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
-                {['', ...WARDROBE_CATEGORIES].map((value) => (
-                  <Pressable
-                    key={value || 'all'}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: category === value }}
-                    onPress={() => setCategory(value)}
-                    style={[styles.categoryChip, category === value && styles.categoryChipSelected]}
-                  >
-                    <Text style={[styles.categoryChipText, category === value && styles.categoryChipTextSelected]}>
-                      {CATEGORY_LABELS[value || 'all']}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+              <View style={styles.filterDropdowns}>
+                <FilterDropdown
+                  label="Category"
+                  options={[
+                    { value: '', label: CATEGORY_LABELS.all },
+                    ...WARDROBE_CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value] })),
+                  ]}
+                  selected={category}
+                  expanded={openFilter === 'category'}
+                  onToggle={() => setOpenFilter((current) => current === 'category' ? '' : 'category')}
+                  onSelect={(value) => { setCategory(value); setOpenFilter(''); }}
+                />
               {mode === 'personal' ? (
                 <>
-                  <ChoiceRow
-                    label="Availability filter"
-                    values={['All', 'Available', 'Unavailable']}
-                    selected={availabilityFilter === true ? 'Available' : availabilityFilter === false ? 'Unavailable' : 'All'}
-                    onSelect={(value) => setAvailabilityFilter(
-                      value === 'Available' ? true : value === 'Unavailable' ? false : null,
-                    )}
+                  <FilterDropdown
+                    label="Availability"
+                    options={[
+                      { value: null, label: 'All' },
+                      { value: true, label: 'Available' },
+                      { value: false, label: 'Unavailable' },
+                    ]}
+                    selected={availabilityFilter}
+                    expanded={openFilter === 'availability'}
+                    onToggle={() => setOpenFilter((current) => current === 'availability' ? '' : 'availability')}
+                    onSelect={(value) => { setAvailabilityFilter(value); setOpenFilter(''); }}
                   />
                   {dynamicColors.length ? (
-                    <ChoiceRow
-                      label="Color filter"
-                      values={['Any color', ...dynamicColors]}
-                      selected={colorFilter || 'Any color'}
-                      onSelect={(value) => setColorFilter(value === 'Any color' ? '' : value)}
+                    <FilterDropdown
+                      label="Color"
+                      options={[
+                        { value: '', label: 'Any color' },
+                        ...dynamicColors.map((value) => ({ value, label: value })),
+                      ]}
+                      selected={colorFilter}
+                      expanded={openFilter === 'color'}
+                      onToggle={() => setOpenFilter((current) => current === 'color' ? '' : 'color')}
+                      onSelect={(value) => { setColorFilter(value); setOpenFilter(''); }}
                     />
                   ) : null}
                   {dynamicFits.length ? (
-                    <ChoiceRow
-                      label="Fit filter"
-                      values={['Any fit', ...dynamicFits]}
-                      selected={fitFilter || 'Any fit'}
-                      onSelect={(value) => setFitFilter(value === 'Any fit' ? '' : value)}
+                    <FilterDropdown
+                      label="Fit"
+                      options={[
+                        { value: '', label: 'Any fit' },
+                        ...dynamicFits.map((value) => ({ value, label: value })),
+                      ]}
+                      selected={fitFilter}
+                      expanded={openFilter === 'fit'}
+                      onToggle={() => setOpenFilter((current) => current === 'fit' ? '' : 'fit')}
+                      onSelect={(value) => { setFitFilter(value); setOpenFilter(''); }}
                     />
                   ) : null}
                   {dynamicTypes.length ? (
-                    <ChoiceRow
-                      label="Type filter"
-                      values={['Any type', ...dynamicTypes]}
-                      selected={typeFilter || 'Any type'}
-                      onSelect={(value) => setTypeFilter(value === 'Any type' ? '' : value)}
+                    <FilterDropdown
+                      label="Type"
+                      options={[
+                        { value: '', label: 'Any type' },
+                        ...dynamicTypes.map((value) => ({
+                          value,
+                          label: value.charAt(0).toUpperCase() + value.slice(1),
+                        })),
+                      ]}
+                      selected={typeFilter}
+                      expanded={openFilter === 'type'}
+                      onToggle={() => setOpenFilter((current) => current === 'type' ? '' : 'type')}
+                      onSelect={(value) => { setTypeFilter(value); setOpenFilter(''); }}
                     />
                   ) : null}
                 </>
               ) : null}
+              </View>
               <View style={styles.sortRow}>
                 <Text style={styles.resultCount}>{visibleItems.length} {visibleItems.length === 1 ? 'piece' : 'pieces'}</Text>
                 <Pressable
@@ -940,7 +1021,7 @@ export default function WardrobeScreen({
             </>
           )}
         </View>
-      </ScrollView>
+      </ScrollView>}
     </SafeAreaView>
   );
 }
@@ -973,18 +1054,21 @@ const styles = StyleSheet.create({
   modeChipSelected: { borderColor: COLORS.green, backgroundColor: COLORS.green },
   modeChipText: { color: COLORS.ink, fontSize: 12, fontWeight: '700' },
   modeChipTextSelected: { color: COLORS.white },
-  tabRow: { flexDirection: 'row', gap: 8, marginBottom: 13 },
+  tabRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 13 },
   tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabSelected: { borderBottomColor: COLORS.green },
   tabText: { color: COLORS.muted, fontSize: 11, fontWeight: '700' },
   tabTextSelected: { color: COLORS.green },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchInput: { minHeight: 46, flex: 1, paddingHorizontal: 13, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white, color: COLORS.ink, fontSize: 12 },
-  categoryRow: { gap: 7, paddingVertical: 5, paddingBottom: 12 },
-  categoryChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.line, borderRadius: 20, backgroundColor: COLORS.white },
-  categoryChipSelected: { borderColor: COLORS.green, backgroundColor: COLORS.green },
-  categoryChipText: { color: COLORS.ink, fontSize: 10, fontWeight: '700' },
-  categoryChipTextSelected: { color: COLORS.white },
+  filterDropdowns: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
+  filterDropdownGroup: { flexBasis: '47%', flexGrow: 1, minWidth: 125 },
+  filterDropdownLabel: { marginBottom: 5, color: COLORS.ink, fontSize: 11, fontWeight: '700' },
+  filterDropdownTrigger: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 11, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white },
+  filterDropdownValue: { flex: 1, color: COLORS.ink, fontSize: 11, fontWeight: '600' },
+  filterDropdownMenu: { maxHeight: 196, marginTop: 4, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white },
+  filterDropdownOption: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  filterDropdownOptionText: { flex: 1, color: COLORS.ink, fontSize: 11 },
   formGroup: { marginBottom: 12 },
   formLabel: { marginBottom: 6, color: COLORS.ink, fontSize: 11, fontWeight: '800' },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

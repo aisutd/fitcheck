@@ -5,3 +5,12 @@ services:
     volumes:
       - .:/app
     command: sh -c "echo 'FitCheck container is ready.' && tail -f /dev/null"
+  custom-model:
+    build:
+      context: ./ml
+    environment:
+      FITCHECK_MODEL_DIR: /models/fitcheck-mobilenet-v2
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ml/artifacts/fitcheck-mobilenet-v2:/models/fitcheck-mobilenet-v2:ro

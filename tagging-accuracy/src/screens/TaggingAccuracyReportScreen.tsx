@@ -5,11 +5,13 @@ import { Animated, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View }
 import { AccuracyInfoButton } from '../components/AccuracyInfoButton';
 import { BiasDetectionCard } from '../components/BiasDetectionCard';
 import { CircularAccuracy } from '../components/CircularAccuracy';
+import { ClothingAdcPanel } from '../components/ClothingAdcPanel';
 import { MetricRow } from '../components/MetricRow';
 import { buildAccuracyReport } from '../services/accuracyReport';
 import { colors } from '../theme';
 import { AccuracyDimension, AccuracyReport } from '../types/accuracy';
 import { SavedBiasAnalysis } from '../types/bias';
+import { ClothingAdcEvaluation } from '../types/clothingAdc';
 
 type TaggingAccuracyReportScreenProps = { report: AccuracyReport };
 
@@ -27,8 +29,9 @@ const emptyDimensionMessages: Record<AccuracyDimension['id'], string> = {
 export function TaggingAccuracyReportScreen({ report: baseReport }: TaggingAccuracyReportScreenProps) {
   const [selectedId, setSelectedId] = useState<AccuracyDimension['id']>('categories');
   const [analyses, setAnalyses] = useState<SavedBiasAnalysis[]>([]);
+  const [datasetEvaluation, setDatasetEvaluation] = useState<ClothingAdcEvaluation | null>(null);
   const intro = useRef(new Animated.Value(0)).current;
-  const report = useMemo(() => buildAccuracyReport(baseReport, analyses), [analyses, baseReport]);
+  const report = useMemo(() => buildAccuracyReport(baseReport, analyses, datasetEvaluation), [analyses, baseReport, datasetEvaluation]);
   const selectedDimension = report.dimensions.find((dimension) => dimension.id === selectedId) ?? report.dimensions[0];
   const latestAnalysis = analyses[0];
   const latestDimension = useMemo(() => {
@@ -94,7 +97,8 @@ export function TaggingAccuracyReportScreen({ report: baseReport }: TaggingAccur
           : 'CHECK',
     };
   }, [latestAnalysis, selectedId]);
-  const hasTests = analyses.length > 0 && report.overallAccuracy !== null;
+  const hasTests = report.overallAccuracy !== null && (analyses.length > 0 || datasetEvaluation !== null);
+  const hasDatasetEvaluation = datasetEvaluation !== null;
   const lowPerformers = report.dimensions.flatMap((dimension) =>
     dimension.metrics.filter((metric) => metric.accuracy < report.lowAccuracyThreshold),
   );
@@ -125,13 +129,13 @@ export function TaggingAccuracyReportScreen({ report: baseReport }: TaggingAccur
             <LinearGradient colors={['#111126', '#191631', '#231B46']} end={{ x: 1, y: 1 }} start={{ x: 0, y: 0 }} style={styles.hero}>
               <View style={styles.heroOrbOne} /><View style={styles.heroOrbTwo} />
               <View style={styles.heroLabelRow}>
-                <Text style={styles.heroKicker}>OVERALL RECOGNITION CONFIDENCE</Text>
+                <Text style={styles.heroKicker}>{hasDatasetEvaluation ? 'OVERALL CLOTHINGADC TAGGING ACCURACY' : 'OVERALL RECOGNITION CONFIDENCE'}</Text>
                 <View style={styles.heroModelGroup}>
                   <Text style={styles.heroModel}>{report.modelName}</Text>
                   <Text style={styles.heroAudit}>{report.testedAt ? `AUDITED ${report.testedAt}` : 'NOT TESTED'}</Text>
                 </View>
               </View>
-              <CircularAccuracy value={report.overallAccuracy} />
+              <CircularAccuracy label={hasDatasetEvaluation ? 'DATASET SCORE' : 'AI SCORE'} status={hasDatasetEvaluation ? 'measured accuracy' : 'average confidence'} value={report.overallAccuracy} />
               <View style={styles.heroMeta}>
                 <View style={styles.metaItem}><Text style={styles.metaValue}>{report.overallAccuracy === null ? '—%' : `${report.overallAccuracy}%`}</Text><Text style={styles.metaLabel}>AI SCORE</Text></View>
                 <View style={styles.metaDivider} />
@@ -146,13 +150,15 @@ export function TaggingAccuracyReportScreen({ report: baseReport }: TaggingAccur
                 <View style={styles.insightIcon}><Text style={styles.insightSpark}>✦</Text></View>
                 <View style={styles.insightCopy}>
                   <Text style={styles.insightEyebrow}>AI INSIGHT</Text>
-                  <Text style={styles.insightTitle}>{hasTests ? (weakest ? `${weakest.label} needs a closer look` : `Average recognition confidence is ${report.overallAccuracy}%`) : 'No analyses completed'}</Text>
+                  <Text style={styles.insightTitle}>{hasTests ? (weakest ? `${weakest.label} needs a closer look` : hasDatasetEvaluation ? `Measured tagging accuracy is ${report.overallAccuracy}%` : `Average recognition confidence is ${report.overallAccuracy}%`) : 'No analyses completed'}</Text>
                   <Text style={styles.insightBody}>
                     {!hasTests
                       ? 'Analyze outfit photos to build an average recognition-confidence score. Human review is still required to measure accuracy.'
                       : weakest
-                      ? `Recognition is ${weakest.accuracy}%—below the ${report.lowAccuracyThreshold}% fairness watch line. More varied training photos may help.`
-                      : `Average confidence across ${report.totalPhotos.toLocaleString()} analyzed ${report.totalPhotos === 1 ? 'photo' : 'photos'}. Add human-reviewed labels before drawing conclusions about accuracy or demographic performance.`}
+                      ? `Recognition is ${weakest.accuracy}%—below the ${report.lowAccuracyThreshold}% watch line. Review label quality and model errors before drawing conclusions.`
+                      : hasDatasetEvaluation
+                        ? `Exact normalized label accuracy across ${report.totalPhotos.toLocaleString()} ClothingADC images. This does not measure demographic fairness.`
+                        : `Average confidence across ${report.totalPhotos.toLocaleString()} analyzed ${report.totalPhotos === 1 ? 'photo' : 'photos'}. Add human-reviewed labels before drawing conclusions about accuracy or demographic performance.`}
                   </Text>
                 </View>
                 <View style={styles.insightScore}><Text style={styles.insightScoreText}>{hasTests ? (weakest?.accuracy ?? '✓') : '—'}{hasTests && weakest ? '%' : ''}</Text></View>
@@ -160,6 +166,8 @@ export function TaggingAccuracyReportScreen({ report: baseReport }: TaggingAccur
             </LinearGradient>
 
             <BiasDetectionCard onAnalysesChange={setAnalyses} />
+
+            <ClothingAdcPanel onEvaluationChange={setDatasetEvaluation} />
 
             <View style={styles.exploreHeader}>
               <View><Text style={styles.sectionEyebrow}>EXPLORE THE SIGNAL</Text><Text style={styles.sectionTitle}>Accuracy by dimension</Text></View>
@@ -229,13 +237,15 @@ export function TaggingAccuracyReportScreen({ report: baseReport }: TaggingAccur
             <View style={styles.methodRow}>
               <Text style={styles.methodNumber}>01</Text><View style={styles.methodLine} />
               <View style={styles.methodCopy}>
-                <Text style={styles.methodTitle}>Human-reviewed results</Text>
-                <Text style={styles.methodBody}>AI score = the average overall recognition confidence across every analyzed image. Human-confirmed category results remain separate accuracy evidence.</Text>
+                <Text style={styles.methodTitle}>{hasDatasetEvaluation ? 'Dataset evaluation method' : 'Human-reviewed results'}</Text>
+                <Text style={styles.methodBody}>{hasDatasetEvaluation
+                  ? 'Accuracy = exact label matches after case, punctuation, and whitespace normalization. Missing predictions count as incorrect; failed images are reported.'
+                  : 'AI score = the average overall recognition confidence across every analyzed image. Human-confirmed category results remain separate accuracy evidence.'}</Text>
               </View>
             </View>
           </Animated.View>
         </ScrollView>
-        <AccuracyInfoButton lowAccuracyThreshold={report.lowAccuracyThreshold} totalPhotos={report.totalPhotos} />
+        <AccuracyInfoButton isMeasuredAccuracy={hasDatasetEvaluation} lowAccuracyThreshold={report.lowAccuracyThreshold} totalPhotos={report.totalPhotos} />
       </View>
     </SafeAreaView>
   );

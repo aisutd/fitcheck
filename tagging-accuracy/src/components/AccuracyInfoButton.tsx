@@ -10,9 +10,10 @@ type AccuracyInfoButtonProps = {
   lowAccuracyThreshold?: number;
   style?: StyleProp<ViewStyle>;
   onViewReport?: () => void;
+  isMeasuredAccuracy?: boolean;
 };
 
-export function AccuracyInfoButton({ totalPhotos, lowAccuracyThreshold = 75, style, onViewReport }: AccuracyInfoButtonProps) {
+export function AccuracyInfoButton({ totalPhotos, lowAccuracyThreshold = 75, style, onViewReport, isMeasuredAccuracy = false }: AccuracyInfoButtonProps) {
   const [isMounted, setIsMounted] = useState(false);
   const animation = useRef(new Animated.Value(0)).current;
 
@@ -74,15 +75,19 @@ export function AccuracyInfoButton({ totalPhotos, lowAccuracyThreshold = 75, sty
                 <Text style={styles.kicker}>BEHIND THE SCORE</Text>
                 <Text style={styles.title}>What does the AI score mean?</Text>
                 <Text style={styles.body}>
-                  The headline AI score averages the model’s clothing-recognition confidence across every analyzed photo. Confidence is not the same as measured accuracy.
+                  {isMeasuredAccuracy
+                    ? 'The headline score is measured by comparing model predictions with ClothingADC ground-truth labels. It is clothing-tagging accuracy, not demographic fairness.'
+                    : 'The headline AI score averages the model’s clothing-recognition confidence across every analyzed photo. Confidence is not the same as measured accuracy.'}
                 </Text>
                 <LinearGradient colors={['rgba(141,231,255,0.12)', 'rgba(163,123,255,0.14)']} end={{ x: 1, y: 0 }} start={{ x: 0, y: 0 }} style={styles.formula}>
-                  <Text style={styles.formulaText}>sum of image scores</Text><Text style={styles.formulaSymbol}>÷</Text>
-                  <Text style={styles.formulaText}>analyzed photos</Text>
+                  <Text style={styles.formulaText}>{isMeasuredAccuracy ? 'correct labels' : 'sum of image scores'}</Text><Text style={styles.formulaSymbol}>÷</Text>
+                  <Text style={styles.formulaText}>{isMeasuredAccuracy ? 'compared labels' : 'analyzed photos'}</Text>
                 </LinearGradient>
                 <Text style={styles.body}>
                   {totalPhotos > 0
-                    ? `This score uses ${totalPhotos.toLocaleString()} analyzed photos. Pattern confidence appears immediately; confirmed accuracy still comes from your reviews. Values below ${lowAccuracyThreshold}% glow coral.`
+                    ? isMeasuredAccuracy
+                      ? `This evaluation uses ${totalPhotos.toLocaleString()} ClothingADC images. Values below ${lowAccuracyThreshold}% glow coral. Train labels may contain noise.`
+                      : `This score uses ${totalPhotos.toLocaleString()} analyzed photos. Pattern confidence appears immediately; confirmed accuracy still comes from your reviews. Values below ${lowAccuracyThreshold}% glow coral.`
                     : 'No photos have been analyzed. The score appears after the first completed AI analysis and updates with every additional image.'}
                 </Text>
                 <Text style={styles.disclaimer}>AI can make mistakes—review important details before saving.</Text>

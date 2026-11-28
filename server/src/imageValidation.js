@@ -16,3 +16,7 @@ export function isValidImage(buffer, mimeType) {
   const validator = signatures[mimeType];
   return Boolean(validator?.(buffer));
 }
+
+export function detectImageType(buffer) {
+  return acceptedImageTypes.find((mimeType) => signatures[mimeType](buffer)) ?? null;
+}

@@ -53,7 +53,7 @@ export function MetricRow({ metric, lowAccuracyThreshold }: MetricRowProps) {
         </Animated.View>
         <View style={[styles.endNode, { left: `${Math.max(3, Math.min(96, metric.accuracy))}%` }]} />
       </View>
-      <Text style={styles.sample}>{metric.sampleCount.toLocaleString()} TEST IMAGES</Text>
+      <Text style={styles.sample}>{metric.sampleCount.toLocaleString()} SAMPLES</Text>
     </View>
   );
 }

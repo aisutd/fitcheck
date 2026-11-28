@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "check": "node --check src/index.js && node --check src/gemini.js && node --check src/imageValidation.js"
+    "check": "node --check src/index.js && node --check src/gemini.js && node --check src/imageValidation.js && node --check src/clothingAdc.js && node --check src/clothingEvaluation.js && node --check src/customModel.js"
   },
   "dependencies": {
     "dotenv": "^17.2.3",

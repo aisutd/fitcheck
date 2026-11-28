@@ -25,3 +25,9 @@ android/.gradle/
 android/app/build/
 ios/Pods/
 ios/build/
+
+# Custom model runtime artifacts and Python caches
+ml/.venv/
+ml/artifacts/
+ml/**/__pycache__/
+ml/.cache/

@@ -302,6 +302,19 @@ export function BiasDetectionCard({ onAnalysesChange }: BiasDetectionCardProps) 
                 </Pressable>
               </View>
 
+              {result.recognition?.color ? (
+                <View style={styles.predictionRow}>
+                  <Text style={styles.predictionKind}>COLOR</Text>
+                  <Text style={styles.predictionValue}>{result.recognition.color}{result.recognition.colorConfidence === undefined ? '' : ` · ${result.recognition.colorConfidence}%`}</Text>
+                </View>
+              ) : null}
+              {result.recognition?.material ? (
+                <View style={styles.predictionRow}>
+                  <Text style={styles.predictionKind}>MATERIAL</Text>
+                  <Text style={styles.predictionValue}>{result.recognition.material}{result.recognition.materialConfidence === undefined ? '' : ` · ${result.recognition.materialConfidence}%`}</Text>
+                </View>
+              ) : null}
+
               <View style={styles.predictionRow}>
                 <Text style={styles.predictionKind}>PATTERN</Text>
                 <Text style={styles.predictionValue}>

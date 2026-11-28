@@ -1,5 +1,6 @@
 import { AccuracyMetric, AccuracyReport } from '../types/accuracy';
 import { SavedBiasAnalysis } from '../types/bias';
+import { ClothingAdcEvaluation, ClothingEvaluationGroup } from '../types/clothingAdc';
 
 type Verdict = 'correct' | 'incorrect' | undefined;
 
@@ -76,6 +77,7 @@ function aggregateConfidenceMetrics(
 export function buildAccuracyReport(
   baseReport: AccuracyReport,
   analyses: SavedBiasAnalysis[],
+  datasetEvaluation: ClothingAdcEvaluation | null = null,
 ): AccuracyReport {
   const newestActivity = analyses.reduce((latest, item) => {
     const activityAt = item.recognitionReview?.reviewedAt ?? item.savedAt;
@@ -87,6 +89,13 @@ export function buildAccuracyReport(
   const averageRecognitionScore = recognitionScores.length > 0
     ? Math.round(recognitionScores.reduce((sum, score) => sum + score, 0) / recognitionScores.length)
     : null;
+
+  const datasetMetrics = (groups: ClothingEvaluationGroup[], prefix: string): AccuracyMetric[] => groups.map((group) => ({
+    id: `${prefix}-${metricId(group.label)}`,
+    label: group.label,
+    accuracy: group.accuracy,
+    sampleCount: group.sampleCount,
+  }));
 
   const generatedMetrics = {
     categories: aggregateMetrics(
@@ -113,19 +122,30 @@ export function buildAccuracyReport(
 
   return {
     ...baseReport,
-    modelName: analyses[0]?.result.model ?? baseReport.modelName,
-    testedAt: newestActivity ? new Date(newestActivity).toLocaleDateString() : baseReport.testedAt,
-    overallAccuracy: averageRecognitionScore ?? baseReport.overallAccuracy,
-    totalPhotos: analyses.length || baseReport.totalPhotos,
-    totalFlags: analyses.length > 0
+    modelName: datasetEvaluation?.modelName ?? analyses[0]?.result.model ?? baseReport.modelName,
+    testedAt: datasetEvaluation
+      ? new Date(datasetEvaluation.completedAt).toLocaleDateString()
+      : newestActivity ? new Date(newestActivity).toLocaleDateString() : baseReport.testedAt,
+    overallAccuracy: datasetEvaluation?.overallAccuracy ?? averageRecognitionScore ?? baseReport.overallAccuracy,
+    totalPhotos: datasetEvaluation?.completedCount ?? (analyses.length || baseReport.totalPhotos),
+    totalFlags: datasetEvaluation?.totalIncorrect ?? (analyses.length > 0
       ? analyses.reduce(
         (count, item) => count + item.result.findings.filter((finding) => finding.status === 'potential_concern').length,
         0,
       )
-      : baseReport.totalFlags,
+      : baseReport.totalFlags),
     dimensions: baseReport.dimensions.map((dimension) => ({
       ...dimension,
-      metrics: generatedMetrics[dimension.id].length > 0
+      description: datasetEvaluation && dimension.id === 'categories'
+        ? 'Measured exact-match accuracy for the ClothingADC category label.'
+        : datasetEvaluation && dimension.id === 'patterns'
+          ? 'Measured exact-match accuracy for the ClothingADC pattern label.'
+          : dimension.description,
+      metrics: datasetEvaluation && dimension.id === 'categories'
+        ? datasetMetrics(datasetEvaluation.attributes.category.groups, 'dataset-category')
+        : datasetEvaluation && dimension.id === 'patterns'
+          ? datasetMetrics(datasetEvaluation.attributes.pattern.groups, 'dataset-pattern')
+          : generatedMetrics[dimension.id].length > 0
         ? generatedMetrics[dimension.id]
         : dimension.metrics,
     })),

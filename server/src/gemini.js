@@ -323,3 +323,108 @@ export async function analyzeWithGemini({ apiKey, imageBuffer, mimeType, model }
 
   return validateAnalysis(JSON.parse(text));
 }
+
+const clothingTagSchema = {
+  type: 'object',
+  properties: {
+    category: { type: 'string', description: 'Main clothing category visible in the image, or Unclear.' },
+    color: { type: 'string', description: 'Dominant clothing color, or Unclear.' },
+    material: { type: 'string', description: 'Most likely visible clothing material, or Unclear.' },
+    pattern: { type: 'string', description: 'Dominant clothing pattern, or Unclear.' },
+  },
+  required: ['category', 'color', 'material', 'pattern'],
+};
+
+export async function predictClothingTagsWithGemini({ apiKey, imageBuffer, mimeType, model }) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: 'Classify the main garment using only visible evidence. Return concise standard fashion labels for category, dominant color, likely material, and dominant pattern. Use Unclear when the image does not support a label. Do not infer demographic traits. You are not given the dataset ground truth.' },
+          { inlineData: { mimeType, data: imageBuffer.toString('base64') } },
+        ],
+      }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: clothingTagSchema },
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Gemini clothing evaluation error', response.status, detail.slice(0, 500));
+    throw new Error(`Gemini classification failed (${response.status}).`);
+  }
+  const payload = await response.json();
+  const text = payload?.candidates?.[0]?.content?.parts?.find((part) => typeof part.text === 'string')?.text;
+  if (!text) throw new Error('Gemini returned no clothing prediction.');
+  const prediction = JSON.parse(text);
+  for (const attribute of ['category', 'color', 'material', 'pattern']) {
+    if (typeof prediction?.[attribute] !== 'string' || !prediction[attribute].trim()) {
+      throw new Error(`Gemini omitted the ${attribute} prediction.`);
+    }
+  }
+  return prediction;
+}
+
+const clothingTagBatchSchema = {
+  type: 'object',
+  properties: {
+    predictions: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 10,
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          category: { type: 'string' },
+          color: { type: 'string' },
+          material: { type: 'string' },
+          pattern: { type: 'string' },
+        },
+        required: ['id', 'category', 'color', 'material', 'pattern'],
+      },
+    },
+  },
+  required: ['predictions'],
+};
+
+export async function predictClothingTagBatchWithGemini({ apiKey, items, model }) {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 10) throw new Error('A batch must contain 1–10 images.');
+  const parts = [{
+    text: 'Classify each numbered garment image independently using only visible evidence. Return exactly one result for every supplied image ID in the same order. Use concise standard fashion labels for category, dominant color, likely material, and dominant pattern. Use Unclear when unsupported. Do not infer demographic traits. Ground-truth labels are not provided.',
+  }];
+  items.forEach((item) => {
+    parts.push({ text: `Image ID: ${item.id}` });
+    parts.push({ inlineData: { mimeType: item.mimeType, data: item.imageBuffer.toString('base64') } });
+  });
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: clothingTagBatchSchema },
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Gemini clothing batch error', response.status, detail.slice(0, 500));
+    throw new Error(`Gemini batch classification failed (${response.status}).`);
+  }
+  const payload = await response.json();
+  const text = payload?.candidates?.[0]?.content?.parts?.find((part) => typeof part.text === 'string')?.text;
+  if (!text) throw new Error('Gemini returned no clothing batch predictions.');
+  const value = JSON.parse(text);
+  if (!Array.isArray(value?.predictions)) throw new Error('Gemini returned an invalid clothing batch.');
+  const requestedIds = new Set(items.map((item) => item.id));
+  return value.predictions.filter((prediction) =>
+    requestedIds.has(prediction?.id) &&
+    ['category', 'color', 'material', 'pattern'].every((attribute) => typeof prediction?.[attribute] === 'string' && prediction[attribute].trim()),
+  );
+}

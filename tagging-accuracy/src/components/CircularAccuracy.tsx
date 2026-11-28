@@ -10,9 +10,9 @@ const STROKE = 12;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-type CircularAccuracyProps = { value: number | null };
+type CircularAccuracyProps = { value: number | null; label?: string; status?: string };
 
-export function CircularAccuracy({ value }: CircularAccuracyProps) {
+export function CircularAccuracy({ value, label: scoreLabel = 'AI SCORE', status = 'average confidence' }: CircularAccuracyProps) {
   const hasValue = value !== null;
   const safeValue = hasValue ? Math.max(0, Math.min(100, value)) : 0;
   const progress = useRef(new Animated.Value(0)).current;
@@ -37,7 +37,7 @@ export function CircularAccuracy({ value }: CircularAccuracyProps) {
 
   return (
     <View
-      accessibilityLabel={hasValue ? `${safeValue}% average recognition confidence` : 'No analyses completed'}
+      accessibilityLabel={hasValue ? `${safeValue}% ${status}` : 'No analyses completed'}
       accessibilityRole="progressbar"
       accessibilityValue={hasValue ? { min: 0, max: 100, now: safeValue } : { text: 'No analyses completed' }}
       style={styles.wrap}
@@ -67,14 +67,14 @@ export function CircularAccuracy({ value }: CircularAccuracyProps) {
         />
       </Svg>
       <View style={styles.center}>
-        <Text style={styles.microLabel}>AI SCORE</Text>
+        <Text style={styles.microLabel}>{scoreLabel}</Text>
         {hasValue ? (
           <>
             <View style={styles.valueRow}>
               <Text style={styles.value}>{label}</Text>
               <Text style={styles.percent}>%</Text>
             </View>
-            <Text style={styles.status}>average confidence</Text>
+            <Text style={styles.status}>{status}</Text>
           </>
         ) : (
           <>

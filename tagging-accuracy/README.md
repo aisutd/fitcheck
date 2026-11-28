@@ -22,14 +22,14 @@ Scan the QR code with Expo Go, or press `a`/`i` in the Expo terminal.
 - Tap-to-switch dimension rail with animated metric reveals
 - AI Insights treatment and an animated blurred information sheet
 - JPG, PNG, and WebP outfit selection through Expo Image Picker
-- An animated **Analyze Bias** flow backed by the secure Gemini API server in `../server`
+- An animated **Analyze Bias** flow backed by the local custom-model API in `../server`
 - Evidence-qualified category findings that separate potential concerns from confirmed bias
 - A private local **Saved analyses** gallery with compressed thumbnails and restored AI findings
 - Human verification controls that turn a completed analysis into a real recognition test
 - Live average recognition confidence across up to 100 analyzed photos, analyzed-photo count, and evidence-based flag count
 - Live category and shirt-pattern metrics from structured AI predictions, automatic visual confidence, and human confirmation
 - A rubric-based skin-tone recognition-risk assessment that never claims confirmed demographic bias
-- Optional, device-only body-type evaluation groups; Gemini never infers body type
+- Explicit unsupported states for skin tone and body type because ClothingADC provides no such labels
 - An honest empty state when no human-reviewed accuracy tests have been completed
 
 ## Integrate the report
@@ -48,19 +48,16 @@ description and marks it accurate or incorrect. The overall score is then calcul
 correct descriptions divided by reviewed photos; AI confidence and bias-risk scores are never used
 as substitutes for accuracy.
 
-The four dimension tabs are derived from saved reviews. Categories group the category verdict by
-the AI's predicted garment label; Patterns show an automatic visual-confidence rating and use a
-separate human pattern verdict for measured accuracy. Skin tones use Gemini's
-broad visible-tone band and a separate 0–100 image-level recognition-risk rubric based on lighting,
-contrast, occlusion, and garment boundaries. This is explicitly not proof of demographic bias. Body
-types group the recognition verdict only when the user voluntarily selects a device-only label.
+The four dimension tabs preserve the existing layout. Category and pattern results can come from the
+custom model and reviewed labels. Skin-tone and body-type demographic metrics remain unavailable
+because ClothingADC does not contain suitable ground truth; the UI displays that limitation.
 
-## Connect real bias analysis
+## Connect custom model analysis
 
 The upload UI calls `src/services/biasAnalysis.ts`, which sends the image to the backend URL in
-`EXPO_PUBLIC_API_BASE_URL`. Start `../server` with a server-side `GEMINI_API_KEY`; never place that
-key in the Expo bundle. The backend validates the file, invokes the configured Gemini model with a structured
-response schema, and returns four required evaluation categories.
+`EXPO_PUBLIC_API_BASE_URL`. Train or download the saved artifacts described in `../ml/README.md`,
+start the local inference service, and then start `../server`. The backend validates the upload and
+returns real category, color, material, pattern, and confidence predictions. No Gemini key is needed.
 
 Completed personal fairness checks are compressed and stored locally with AsyncStorage. Native
 devices keep image previews in the app document directory; web keeps compact data-URL previews in
@@ -95,3 +92,13 @@ For production aggregate statistics, return the same `AccuracyReport` shape from
 model-evaluation endpoint. `overallAccuracy` and `testedAt` stay `null` until tests exist. The
 `sampleCount` for a group may differ from the overall photo count because one evaluated photo can
 contribute to several independent dimensions.
+# ClothingADC dataset evaluation
+
+The existing dashboard now includes a compact ClothingADC panel. It loads 100 real images and the
+category, color, material, and pattern labels through the FitCheck backend. Press **Run Evaluation**
+to classify those images with the backend's configured vision model and calculate real exact-match
+accuracy, precision, recall, and F1. Results and the ten most recent runs are stored in the app's existing AsyncStorage layer.
+
+The panel reports missing images, API errors, partial runs, noisy training labels, and licensing scope.
+It explicitly treats group differences as clothing-tagging performance—not demographic bias—because
+ClothingADC does not include suitable demographic labels.

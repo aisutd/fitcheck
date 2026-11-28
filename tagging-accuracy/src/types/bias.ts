@@ -23,6 +23,10 @@ export type BiasAnalysisResult = {
   recognition: {
     garmentCategory: string;
     categoryConfidence: number;
+    color?: string;
+    colorConfidence?: number;
+    material?: string;
+    materialConfidence?: number;
     pattern: string;
     patternConfidence: number;
     patternExplanation: string;

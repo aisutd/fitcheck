@@ -19,7 +19,8 @@ def main():
     parser.add_argument("--test-samples", type=int, default=300)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--output", type=Path, default=None)
-    parser.add_argument("--max-shards", type=int, default=2)
+    parser.add_argument("--max-shards", type=int, default=12)
+    parser.add_argument("--shuffle-buffer", type=int, default=256)
     parser.add_argument("--connect-timeout", type=int, default=10)
     parser.add_argument("--read-timeout", type=int, default=60)
     parser.add_argument("--row-timeout", type=int, default=90)
@@ -32,7 +33,7 @@ def main():
         "test",
         args.test_samples,
         seed=42,
-        shuffle_buffer=1,
+        shuffle_buffer=args.shuffle_buffer,
         max_shards=args.max_shards,
         connect_timeout=args.connect_timeout,
         read_timeout=args.read_timeout,

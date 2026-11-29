@@ -15,7 +15,7 @@ from torch.optim import AdamW
 from torch.utils.data import DataLoader
 from transformers import AutoImageProcessor
 
-from data import ClothingDataset, assert_no_id_leakage, collect_split, coverage, create_label_maps, make_collator
+from data import ClothingDataset, assert_diverse_splits, assert_no_id_leakage, collect_split, coverage, create_label_maps, make_collator
 from fitcheck_model import ATTRIBUTES, DEFAULT_BACKBONE, build_model, save_artifacts
 from metrics import compute_metrics
 
@@ -29,7 +29,7 @@ def parse_args():
     parser.add_argument("--test-samples", type=int, default=300)
     parser.add_argument("--shuffle-buffer", type=int, default=256, help="Streaming shuffle window. Keep bounded to avoid a long first-row delay.")
     parser.add_argument("--max-train-shards", type=int, default=12, help="Maximum remote Parquet shards sampled for training.")
-    parser.add_argument("--max-eval-shards", type=int, default=2, help="Maximum remote Parquet shards sampled per evaluation split.")
+    parser.add_argument("--max-eval-shards", type=int, default=12, help="Maximum remote Parquet shards sampled per evaluation split.")
     parser.add_argument("--connect-timeout", type=int, default=10)
     parser.add_argument("--read-timeout", type=int, default=60)
     parser.add_argument("--row-timeout", type=int, default=90, help="Maximum seconds for one streamed row on Linux/Colab.")
@@ -83,7 +83,7 @@ def main():
         args.train_samples, args.validation_samples, args.test_samples, args.epochs = 64, 32, 32, 1
         args.shuffle_buffer = min(args.shuffle_buffer, 64)
         args.max_train_shards = min(args.max_train_shards, 4)
-        args.max_eval_shards = min(args.max_eval_shards, 1)
+        args.max_eval_shards = min(args.max_eval_shards, 4)
     seed_everything(args.seed)
     device = device_for_training()
     print(f"Training device: {device}", flush=True)
@@ -101,14 +101,15 @@ def main():
         max_shards=args.max_train_shards, **loader_options,
     )
     validation_examples = collect_split(
-        "validation", args.validation_samples, args.seed, 1,
+        "validation", args.validation_samples, args.seed, args.shuffle_buffer,
         max_shards=args.max_eval_shards, **loader_options,
     )
     test_examples = collect_split(
-        "test", args.test_samples, args.seed, 1,
+        "test", args.test_samples, args.seed, args.shuffle_buffer,
         max_shards=args.max_eval_shards, **loader_options,
     )
     assert_no_id_leakage(train_examples, validation_examples, test_examples)
+    diversity_report = assert_diverse_splits(train_examples, validation_examples, test_examples, smoke=args.smoke)
     label_maps = create_label_maps(train_examples)
     category_count = len([label for label in label_maps["category"] if label != "__unknown__"])
     if category_count < 2 and not args.smoke:
@@ -170,6 +171,7 @@ def main():
         "dataset": "mikelmh025/ClothingADC",
         "splits": {"train": len(train_examples), "validation": len(validation_examples), "test": len(test_examples)},
         "coverage": {"train": coverage(train_examples), "validation": coverage(validation_examples), "test": coverage(test_examples)},
+        "diversityPreflight": diversity_report,
         "validationBestAccuracy": best_validation,
         "testMetrics": test_metrics,
         "trainingHistory": history,

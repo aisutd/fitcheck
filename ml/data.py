@@ -8,6 +8,7 @@ os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 
 import signal
 import re
+import hashlib
 import threading
 import time
 from collections import Counter
@@ -34,8 +35,8 @@ SOURCE_FIELDS = {"category": "class", "color": "color", "material": "material", 
 UNKNOWN_LABEL = "__unknown__"
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
 HF_BASE_URL = "https://huggingface.co/"
-PUBLISHED_SPLIT_SIZES = {"train": 1_036_738, "validation": 20_000, "test": 20_000}
 _SHARD_LAYOUT_CACHE: dict[str, list[str]] | None = None
+_USES_HASH_PARTITIONS = False
 
 
 class RowReadTimeout(TimeoutError):
@@ -209,7 +210,7 @@ def _request_shard_list(
 
 def _fetch_shard_layout(connect_timeout: int, read_timeout: int, retries: int) -> dict[str, list[str]]:
     """Return physical split URLs, or disjoint shard-level splits when Hub metadata is inconsistent."""
-    global _SHARD_LAYOUT_CACHE
+    global _SHARD_LAYOUT_CACHE, _USES_HASH_PARTITIONS
     if _SHARD_LAYOUT_CACHE is not None:
         return _SHARD_LAYOUT_CACHE
 
@@ -222,6 +223,7 @@ def _fetch_shard_layout(connect_timeout: int, read_timeout: int, retries: int) -
     }
     if all(physical.values()):
         _SHARD_LAYOUT_CACHE = {split: _stable_hf_paths(urls) for split, urls in physical.items()}
+        _USES_HASH_PARTITIONS = False
         _log("using physical train, validation, and test Parquet splits")
         return _SHARD_LAYOUT_CACHE
 
@@ -229,22 +231,12 @@ def _fetch_shard_layout(connect_timeout: int, read_timeout: int, retries: int) -
     if not train_urls:
         raise RuntimeError(f"Hugging Face returned no Parquet files for {DATASET_ID}/train.")
 
-    total_examples = sum(PUBLISHED_SPLIT_SIZES.values())
-    validation_count = max(1, round(len(train_urls) * PUBLISHED_SPLIT_SIZES["validation"] / total_examples))
-    test_count = max(1, round(len(train_urls) * PUBLISHED_SPLIT_SIZES["test"] / total_examples))
-    train_count = len(train_urls) - validation_count - test_count
-    if train_count < 1:
-        raise RuntimeError("Not enough physical shards to create disjoint train/validation/test partitions.")
-
     stable = _stable_hf_paths(train_urls)
-    _SHARD_LAYOUT_CACHE = {
-        "train": stable[:train_count],
-        "validation": stable[train_count:train_count + validation_count],
-        "test": stable[train_count + validation_count:],
-    }
+    _SHARD_LAYOUT_CACHE = {split: stable for split in ("train", "validation", "test")}
+    _USES_HASH_PARTITIONS = True
     _log(
         "WARNING: repository metadata declares validation/test, but the Hub exposes only physical train files; "
-        f"using disjoint shard partitions ({train_count}/{validation_count}/{test_count}) based on published split sizes"
+        "using deterministic 80/10/10 image-ID partitions across the same diverse source shards"
     )
     return _SHARD_LAYOUT_CACHE
 
@@ -267,6 +259,20 @@ def _select_evenly(urls: list[str], maximum: int) -> list[str]:
         return [urls[len(urls) // 2]]
     indices = [round(index * (len(urls) - 1) / (maximum - 1)) for index in range(maximum)]
     return [urls[index] for index in dict.fromkeys(indices)]
+
+
+def _row_belongs_to_split(row_id: str, split: str) -> bool:
+    """Create stable, non-overlapping 80/10/10 partitions when only one physical split exists."""
+    if not _USES_HASH_PARTITIONS:
+        return True
+    bucket = int.from_bytes(hashlib.sha256(f"{DATASET_ID}:{row_id}".encode("utf-8")).digest()[:8], "big") % 100
+    if split == "train":
+        return bucket < 80
+    if split == "validation":
+        return 80 <= bucket < 90
+    if split == "test":
+        return bucket >= 90
+    raise ValueError(f"Unsupported split: {split}")
 
 
 @contextmanager
@@ -299,7 +305,7 @@ def _open_stream(split: str, urls: list[str], seed: int, shuffle_buffer: int, re
         columns=["id", "image", "class", "color", "material", "pattern"],
         download_config=DownloadConfig(max_retries=retries),
     )
-    if split == "train" and shuffle_buffer > 1:
+    if shuffle_buffer > 1:
         stream = stream.shuffle(seed=seed, buffer_size=shuffle_buffer)
     return stream
 
@@ -322,12 +328,13 @@ def collect_split(
 
     available_urls = _fetch_parquet_urls(split, connect_timeout, read_timeout, network_retries)
     selected_urls = _select_evenly(available_urls, max_shards)
-    effective_buffer = max(1, min(shuffle_buffer, maximum)) if split == "train" else 1
+    effective_buffer = max(1, min(shuffle_buffer, maximum))
     _log(
         f"{split}: selected {len(selected_urls)}/{len(available_urls)} remote shards; "
         f"target={maximum}, shuffle_buffer={effective_buffer}"
     )
-    if split == "train" and effective_buffer > 1:
+    _log(f"{split}: selected shard files={[url.rsplit('/', 1)[-1] for url in selected_urls]}")
+    if effective_buffer > 1:
         _log(f"{split}: first row appears after at most {effective_buffer} rows fill the shuffle buffer")
 
     examples: list[dict] = []
@@ -335,72 +342,106 @@ def collect_split(
     rejection_counts: Counter[str] = Counter()
     rejection_logs = 0
     rejected_rows = 0
+    partition_filtered = 0
     image_session = _retry_session(network_retries)
     image_timeout = (connect_timeout, read_timeout)
     started = time.monotonic()
     last_error: Exception | None = None
+    first_row_logged = False
+    base_quota, extra = divmod(maximum, len(selected_urls))
+    shard_quotas = [base_quota + (1 if index < extra else 0) for index in range(len(selected_urls))]
+    _log(f"{split}: per-shard sample quotas={shard_quotas}")
 
-    for attempt in range(1, network_retries + 2):
-        _log(f"{split}: opening stream (attempt {attempt}/{network_retries + 1})")
-        try:
-            stream = _open_stream(split, selected_urls, seed + attempt - 1, effective_buffer, network_retries)
-            iterator = iter(stream)
-            first_row_logged = bool(examples)
-            while len(examples) < maximum:
-                with _row_deadline(row_timeout):
-                    row = next(iterator)
-                if not first_row_logged:
-                    _log(f"{split}: received first decoded row after {time.monotonic() - started:.1f}s")
-                    field_types = {str(key): _describe_value(value) for key, value in row.items()}
-                    _log(f"{split}: first row fields/types={field_types}")
-                    _log(f"{split}: expected label fields={list(SOURCE_FIELDS.values())}")
-                    first_row_logged = True
+    for shard_index, (url, quota) in enumerate(zip(selected_urls, shard_quotas), start=1):
+        if quota == 0 or len(examples) >= maximum:
+            continue
+        shard_start_count = len(examples)
+        shard_exhausted = False
+        for attempt in range(1, network_retries + 2):
+            _log(
+                f"{split}: opening shard {shard_index}/{len(selected_urls)} "
+                f"({url.rsplit('/', 1)[-1]}, quota={quota}, attempt {attempt}/{network_retries + 1})"
+            )
+            try:
+                stream = _open_stream(
+                    split,
+                    [url],
+                    seed + shard_index * 1_009 + attempt - 1,
+                    effective_buffer,
+                    network_retries,
+                )
+                iterator = iter(stream)
+                while len(examples) - shard_start_count < quota and len(examples) < maximum:
+                    with _row_deadline(row_timeout):
+                        row = next(iterator)
+                    if not first_row_logged:
+                        _log(f"{split}: received first decoded row after {time.monotonic() - started:.1f}s")
+                        field_types = {str(key): _describe_value(value) for key, value in row.items()}
+                        _log(f"{split}: first row fields/types={field_types}")
+                        _log(f"{split}: expected label fields={list(SOURCE_FIELDS.values())}")
+                        first_row_logged = True
 
-                labels = {attribute: _normalize_text(row.get(field)) for attribute, field in SOURCE_FIELDS.items()}
-                row_id = _normalize_text(row.get("id"))
-                rejection_reasons = []
-                if not row_id:
-                    rejection_reasons.append("missing id")
-                elif row_id in seen_ids:
-                    rejection_reasons.append("duplicate id")
-                for attribute, label in labels.items():
-                    if not label:
-                        rejection_reasons.append(f"missing label:{attribute}")
+                    labels = {attribute: _normalize_text(row.get(field)) for attribute, field in SOURCE_FIELDS.items()}
+                    row_id = _normalize_text(row.get("id"))
+                    if row_id and not _row_belongs_to_split(row_id, split):
+                        partition_filtered += 1
+                        continue
 
-                image, image_error = _decode_image(row.get("image"), image_session, image_timeout)
-                if image_error:
-                    rejection_reasons.append(image_error)
+                    rejection_reasons = []
+                    if not row_id:
+                        rejection_reasons.append("missing id")
+                    elif row_id in seen_ids:
+                        rejection_reasons.append("duplicate id")
+                    for attribute, label in labels.items():
+                        if not label:
+                            rejection_reasons.append(f"missing label:{attribute}")
 
-                if rejection_reasons:
-                    rejected_rows += 1
-                    rejection_counts.update(rejection_reasons)
-                    if rejection_logs < 10:
+                    image, image_error = _decode_image(row.get("image"), image_session, image_timeout)
+                    if image_error:
+                        rejection_reasons.append(image_error)
+
+                    if rejection_reasons:
+                        rejected_rows += 1
+                        rejection_counts.update(rejection_reasons)
+                        if rejection_logs < 10:
+                            _log(
+                                f"{split}: rejected row id={row_id or '<missing>'}; "
+                                f"reasons={rejection_reasons}; image_type={_describe_value(row.get('image'))}"
+                            )
+                            rejection_logs += 1
+                        continue
+
+                    examples.append({"id": row_id, "image": image, "labels": labels})
+                    seen_ids.add(row_id)
+                    if len(examples) == 1 or len(examples) % max(1, progress_every) == 0 or len(examples) == maximum:
+                        category_count = len({item["labels"]["category"] for item in examples})
                         _log(
-                            f"{split}: rejected row id={row_id or '<missing>'}; "
-                            f"reasons={rejection_reasons}; image_type={_describe_value(row.get('image'))}"
+                            f"{split}: loaded {len(examples)}/{maximum} valid images "
+                            f"({rejected_rows} rejected, {partition_filtered} assigned to other splits, "
+                            f"{category_count} categories, {time.monotonic() - started:.1f}s)"
                         )
-                        rejection_logs += 1
-                    continue
-
-                examples.append({"id": row_id, "image": image, "labels": labels})
-                seen_ids.add(row_id)
-                if len(examples) == 1 or len(examples) % max(1, progress_every) == 0 or len(examples) == maximum:
-                    category_count = len({item["labels"]["category"] for item in examples})
-                    _log(
-                        f"{split}: loaded {len(examples)}/{maximum} valid images "
-                        f"({rejected_rows} skipped, {category_count} categories, {time.monotonic() - started:.1f}s)"
-                    )
-            break
-        except StopIteration:
-            _log(f"{split}: selected shards ended after {len(examples)} valid images")
-            break
-        except Exception as error:
-            last_error = error
-            if attempt > network_retries:
                 break
-            delay = min(2 ** (attempt - 1), 15)
-            _log(f"{split}: stream interrupted ({type(error).__name__}: {error}); retrying in {delay}s")
-            time.sleep(delay)
+            except StopIteration:
+                shard_exhausted = True
+                break
+            except Exception as error:
+                last_error = error
+                if attempt > network_retries:
+                    break
+                delay = min(2 ** (attempt - 1), 15)
+                _log(
+                    f"{split}: shard {shard_index} interrupted "
+                    f"({type(error).__name__}: {error}); retrying in {delay}s"
+                )
+                time.sleep(delay)
+
+        shard_loaded = len(examples) - shard_start_count
+        _log(
+            f"{split}: shard {shard_index}/{len(selected_urls)} contributed {shard_loaded}/{quota} images; "
+            f"total={len(examples)}/{maximum}"
+        )
+        if shard_exhausted and shard_loaded < quota:
+            _log(f"{split}: WARNING shard {shard_index} ended before its quota was met")
 
     if rejection_counts:
         _log(f"{split}: rejection summary={dict(rejection_counts)}")
@@ -423,6 +464,68 @@ def create_label_maps(train_examples: Iterable[dict]) -> dict[str, list[str]]:
 
 def coverage(examples: Iterable[dict]) -> dict[str, dict[str, int]]:
     return {attribute: dict(Counter(example["labels"][attribute] for example in examples)) for attribute in ATTRIBUTES}
+
+
+def assert_diverse_splits(train: list[dict], validation: list[dict], test: list[dict], smoke: bool = False) -> dict:
+    """Require meaningful per-split and shared label coverage before any model training begins."""
+    named_splits = {"train": train, "validation": validation, "test": test}
+    label_sets = {
+        split: {
+            attribute: {example["labels"][attribute] for example in examples}
+            for attribute in ATTRIBUTES
+        }
+        for split, examples in named_splits.items()
+    }
+    shared = {
+        attribute: set.intersection(*(label_sets[split][attribute] for split in named_splits))
+        for attribute in ATTRIBUTES
+    }
+    minimum_per_split = 3 if smoke else 8
+    minimum_shared = 2 if smoke else 6
+    minimum_train_overlap = 0.5 if smoke else 0.8
+    failures = []
+    train_overlap = {"validation": {}, "test": {}}
+    for split, attributes in label_sets.items():
+        for attribute, labels in attributes.items():
+            if len(labels) < minimum_per_split:
+                failures.append(
+                    f"{split}.{attribute} has {len(labels)} unique labels; requires {minimum_per_split}"
+                )
+    for attribute, labels in shared.items():
+        if len(labels) < minimum_shared:
+            failures.append(
+                f"shared {attribute} coverage is {len(labels)} labels; requires {minimum_shared}"
+            )
+    for split in ("validation", "test"):
+        for attribute in ATTRIBUTES:
+            evaluation_labels = label_sets[split][attribute]
+            ratio = (
+                len(evaluation_labels & label_sets["train"][attribute]) / len(evaluation_labels)
+                if evaluation_labels else 0.0
+            )
+            train_overlap[split][attribute] = round(ratio, 4)
+            if ratio < minimum_train_overlap:
+                failures.append(
+                    f"{split}.{attribute} train-label overlap is {ratio:.1%}; "
+                    f"requires {minimum_train_overlap:.0%}"
+                )
+
+    report = {
+        "perSplitUniqueLabels": {
+            split: {attribute: len(labels) for attribute, labels in attributes.items()}
+            for split, attributes in label_sets.items()
+        },
+        "sharedLabels": {attribute: sorted(labels) for attribute, labels in shared.items()},
+        "minimumPerSplit": minimum_per_split,
+        "minimumShared": minimum_shared,
+        "trainLabelOverlap": train_overlap,
+        "minimumTrainOverlap": minimum_train_overlap,
+    }
+    _log(f"DIVERSITY PREFLIGHT report={report}")
+    if failures:
+        raise RuntimeError("DIVERSITY PREFLIGHT FAILED: " + "; ".join(failures))
+    _log("DIVERSITY PREFLIGHT PASSED: all splits have sufficient unique and shared label coverage")
+    return report
 
 
 def assert_no_id_leakage(*splits: list[dict]) -> None:

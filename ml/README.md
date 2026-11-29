@@ -5,9 +5,9 @@ This folder replaces paid vision inference with a locally served, fine-tuned
 classification heads: clothing category, color, material, and pattern.
 
 MobileNetV2 was selected because it is substantially lighter than CLIP/ViT and is appropriate for a
-deadline-driven mobile prototype. Training uses the official ClothingADC `train`, `validation`, and
-`test` splits, never randomly mixes them, checks IDs for leakage, and streams bounded samples instead
-of downloading the full 99.6 GB dataset.
+deadline-driven mobile prototype. The current Hub publication exposes only train-named physical files,
+so FitCheck makes deterministic, non-overlapping image-ID partitions, checks IDs for leakage, and
+streams bounded samples instead of downloading the full 99.6 GB dataset.
 
 ## Local prerequisites
 
@@ -27,10 +27,10 @@ py -m venv .venv
 python -m pip install -r requirements.txt
 
 # First verify the pipeline. Its metrics are explicitly marked non-production when coverage is low.
-python -u train.py --smoke --shuffle-buffer 64 --max-train-shards 4 --max-eval-shards 1
+python -u train.py --smoke --shuffle-buffer 64 --max-train-shards 4 --max-eval-shards 4
 
 # Practical prototype run (increase samples/epochs if Colab capacity permits).
-python -u train.py --train-samples 1200 --validation-samples 300 --test-samples 300 --epochs 3 --batch-size 32 --shuffle-buffer 256 --max-train-shards 12 --max-eval-shards 2
+python -u train.py --train-samples 1200 --validation-samples 300 --test-samples 300 --epochs 3 --batch-size 32 --shuffle-buffer 256 --max-train-shards 12 --max-eval-shards 12
 ```
 
 Artifacts are written once to `ml/artifacts/fitcheck-mobilenet-v2/`; application startup never
@@ -100,10 +100,16 @@ deduplicating samples already collected. Useful tuning flags are `--connect-time
 
 The repository currently declares three logical splits in its metadata but physically exposes all
 108 files as `train-*.parquet`; Hugging Face's own first-rows endpoint reports only `train` as
-available. To preserve held-out evaluation without row leakage, FitCheck uses the published split
-sizes to create disjoint shard partitions: shards 0–103 for training, 104–105 for validation, and
-106–107 for testing. Logs clearly identify this fallback. If the dataset owner later publishes
-physical validation and test files, the loader automatically prefers them.
+available. FitCheck hashes each image ID into deterministic 80/10/10 train, validation, and test
+partitions. Every split samples the same evenly distributed source shards, but no image ID can occur
+in more than one split. If the dataset owner later publishes physical validation and test files, the
+loader automatically prefers them.
+
+Each selected shard receives an explicit sample quota, and a bounded per-shard shuffle reaches across
+row groups before rows are accepted. This avoids the previous behavior where all requested rows came
+from the first shard and therefore shared one clothing category. Before model construction, the
+diversity preflight requires sufficient unique category/color/material/pattern labels in every split,
+checks shared label coverage, and aborts before epoch 1 if coverage is inadequate.
 
 Before training in Colab, run:
 
@@ -123,8 +129,8 @@ image byte contents are never printed.
 ## Limitations
 
 - ClothingADC describes validation/test labels as human-verified, but the current Hub publication exposes only
-  train-named physical files. FitCheck's disjoint shard fallback prevents leakage but cannot independently
-  confirm the publisher's clean-split boundary until separate physical splits are published.
+  train-named physical files. FitCheck's deterministic ID partitions prevent leakage but cannot reproduce or
+  independently confirm the publisher's intended clean-split boundary until separate files are published.
 - Material may be visually ambiguous even to a human.
 - The initial 100-row dashboard sample is not necessarily class-balanced.
 - ClothingADC contains no demographic ground truth. The system therefore displays an explicit

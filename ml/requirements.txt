@@ -4,6 +4,7 @@ datasets[vision]>=3.1,<5
 scikit-learn>=1.5,<2
 numpy>=1.26,<3
 Pillow>=10.4,<13
+requests>=2.32,<3
 fastapi>=0.115,<1
 uvicorn[standard]>=0.32,<1
 python-multipart>=0.0.12,<1

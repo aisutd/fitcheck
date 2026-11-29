@@ -27,10 +27,10 @@ py -m venv .venv
 python -m pip install -r requirements.txt
 
 # First verify the pipeline. Its metrics are explicitly marked non-production when coverage is low.
-python train.py --smoke
+python -u train.py --smoke --shuffle-buffer 64 --max-train-shards 4 --max-eval-shards 1
 
 # Practical prototype run (increase samples/epochs if Colab capacity permits).
-python train.py --train-samples 6000 --validation-samples 1000 --test-samples 1000 --epochs 5 --batch-size 32
+python -u train.py --train-samples 1200 --validation-samples 300 --test-samples 300 --epochs 3 --batch-size 32 --shuffle-buffer 256 --max-train-shards 12 --max-eval-shards 2
 ```
 
 Artifacts are written once to `ml/artifacts/fitcheck-mobilenet-v2/`; application startup never
@@ -78,6 +78,25 @@ The container exposes the same local service at `http://127.0.0.1:8000`.
 Open `notebooks/FitCheck_ClothingADC_Training.ipynb`, enable a GPU runtime, run the smoke cells, then
 run the prototype training cell. Download the generated `fitcheck-mobilenet-v2.zip`, extract it into
 `ml/artifacts/fitcheck-mobilenet-v2/`, and start the inference service above.
+
+### Why the old Colab run stopped at 108/108
+
+The earlier loader opened the dataset by repository name and used a 10,000-row streaming shuffle
+buffer. Hugging Face first resolved all 108 data files, then silently decoded enough images to fill
+that buffer before yielding the first training row. The final `^C` means the notebook cell was
+interrupted during this wait; CUDA was not the cause and training had not begun.
+
+The loader now asks the official Hugging Face Parquet API for shard URLs and selects only a bounded,
+evenly spaced subset (4 train shards for smoke tests, 12 for the prototype). It streams byte ranges
+from those shards rather than downloading the 99.6 GB dataset. The smoke shuffle window is 64 and
+the prototype window is 256. Timestamped logs show shard selection, first-row latency, valid and
+skipped images, label coverage, epoch starts, and batch progress.
+
+Remote metadata requests use connect/read timeouts and exponential retries. On Linux/Colab, an
+individual stalled row read is interrupted after `--row-timeout` seconds and the stream reopens while
+deduplicating samples already collected. Useful tuning flags are `--connect-timeout`,
+`--read-timeout`, `--row-timeout`, `--network-retries`, `--max-train-shards`, and
+`--shuffle-buffer`. Use `python -u` in Colab so progress is printed immediately.
 
 ## Limitations
 

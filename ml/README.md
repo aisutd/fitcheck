@@ -98,9 +98,27 @@ deduplicating samples already collected. Useful tuning flags are `--connect-time
 `--read-timeout`, `--row-timeout`, `--network-retries`, `--max-train-shards`, and
 `--shuffle-buffer`. Use `python -u` in Colab so progress is printed immediately.
 
+The repository currently declares three logical splits in its metadata but physically exposes all
+108 files as `train-*.parquet`; Hugging Face's own first-rows endpoint reports only `train` as
+available. To preserve held-out evaluation without row leakage, FitCheck uses the published split
+sizes to create disjoint shard partitions: shards 0–103 for training, 104–105 for validation, and
+106–107 for testing. Logs clearly identify this fallback. If the dataset owner later publishes
+physical validation and test files, the loader automatically prefers them.
+
+Before training in Colab, run:
+
+```bash
+python -u verify_data.py
+```
+
+It must decode one real image from each effective split and end with `PREFLIGHT PASSED`. Training
+should not proceed if any split cannot produce an image.
+
 ## Limitations
 
-- ClothingADC train labels are web-collected and noisy; validation/test labels are the clean held-out splits.
+- ClothingADC describes validation/test labels as human-verified, but the current Hub publication exposes only
+  train-named physical files. FitCheck's disjoint shard fallback prevents leakage but cannot independently
+  confirm the publisher's clean-split boundary until separate physical splits are published.
 - Material may be visually ambiguous even to a human.
 - The initial 100-row dashboard sample is not necessarily class-balanced.
 - ClothingADC contains no demographic ground truth. The system therefore displays an explicit

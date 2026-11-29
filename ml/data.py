@@ -7,13 +7,14 @@ os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "30")
 os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 
 import signal
+import re
 import threading
 import time
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Iterable
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlparse
 
 import requests
 from datasets import DownloadConfig, load_dataset
@@ -30,6 +31,9 @@ DATASET_CONFIG = "default"
 SOURCE_FIELDS = {"category": "class", "color": "color", "material": "material", "pattern": "pattern"}
 UNKNOWN_LABEL = "__unknown__"
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
+HF_BASE_URL = "https://huggingface.co/"
+PUBLISHED_SPLIT_SIZES = {"train": 1_036_738, "validation": 20_000, "test": 20_000}
+_SHARD_LAYOUT_CACHE: dict[str, list[str]] | None = None
 
 
 class RowReadTimeout(TimeoutError):
@@ -58,33 +62,105 @@ def _retry_session(retries: int) -> requests.Session:
     return session
 
 
-def _fetch_parquet_urls(split: str, connect_timeout: int, read_timeout: int, retries: int) -> list[str]:
-    """Fetch official remote shard URLs without resolving/materializing all dataset rows."""
-    session = _retry_session(retries)
-    timeout = (connect_timeout, read_timeout)
+def _absolute_hf_url(value: str) -> str:
+    """Normalize Hub API entries while preserving already absolute HTTPS and hf:// paths."""
+    cleaned = value.strip()
+    if cleaned.startswith("hf://"):
+        return cleaned
+    if cleaned.startswith("//"):
+        return f"https:{cleaned}"
+    parsed = urlparse(cleaned)
+    if parsed.scheme in {"http", "https"}:
+        return cleaned
+    return urljoin(HF_BASE_URL, cleaned.lstrip("/"))
+
+
+def _stable_hf_paths(urls: list[str]) -> list[str]:
+    """Convert converter API redirects to stable Hub filesystem paths when source shards are known."""
+    total = len(urls)
+    stable: list[str] = []
+    pattern = re.compile(r"/api/datasets/[^/]+/[^/]+/parquet/[^/]+/([^/]+)/(\d+)\.parquet$")
+    for value in urls:
+        absolute = _absolute_hf_url(value)
+        match = pattern.search(urlparse(absolute).path)
+        if match:
+            physical_split = match.group(1)
+            index = int(match.group(2))
+            stable.append(
+                f"hf://datasets/{DATASET_ID}@main/data/"
+                f"{physical_split}-{index:05d}-of-{total:05d}.parquet"
+            )
+        else:
+            stable.append(absolute)
+    return stable
+
+
+def _request_shard_list(
+    split: str,
+    session: requests.Session,
+    timeout: tuple[int, int],
+) -> list[str]:
     hub_url = (
         f"https://huggingface.co/api/datasets/{DATASET_ID}/parquet/"
         f"{quote(DATASET_CONFIG, safe='')}/{quote(split, safe='')}"
     )
-    _log(f"{split}: requesting Parquet shard list (timeout={connect_timeout}s/{read_timeout}s, retries={retries})")
     response = session.get(hub_url, timeout=timeout)
     if response.ok:
         payload = response.json()
-        if isinstance(payload, list) and all(isinstance(url, str) for url in payload):
-            return payload
+        if isinstance(payload, list):
+            return [_absolute_hf_url(url) for url in payload if isinstance(url, str) and url.strip()]
+    return []
 
-    viewer_url = f"https://datasets-server.huggingface.co/parquet?dataset={quote(DATASET_ID, safe='')}"
-    _log(f"{split}: Hub shard endpoint returned {response.status_code}; trying datasets-server fallback")
-    response = session.get(viewer_url, timeout=timeout)
-    response.raise_for_status()
-    files = response.json().get("parquet_files", [])
-    urls = [
-        item["url"]
-        for item in files
-        if item.get("config") == DATASET_CONFIG and item.get("split") == split and isinstance(item.get("url"), str)
-    ]
+
+def _fetch_shard_layout(connect_timeout: int, read_timeout: int, retries: int) -> dict[str, list[str]]:
+    """Return physical split URLs, or disjoint shard-level splits when Hub metadata is inconsistent."""
+    global _SHARD_LAYOUT_CACHE
+    if _SHARD_LAYOUT_CACHE is not None:
+        return _SHARD_LAYOUT_CACHE
+
+    session = _retry_session(retries)
+    timeout = (connect_timeout, read_timeout)
+    _log(f"requesting Parquet shard layout (timeout={connect_timeout}s/{read_timeout}s, retries={retries})")
+    physical = {
+        split: _request_shard_list(split, session, timeout)
+        for split in ("train", "validation", "test")
+    }
+    if all(physical.values()):
+        _SHARD_LAYOUT_CACHE = {split: _stable_hf_paths(urls) for split, urls in physical.items()}
+        _log("using physical train, validation, and test Parquet splits")
+        return _SHARD_LAYOUT_CACHE
+
+    train_urls = physical["train"]
+    if not train_urls:
+        raise RuntimeError(f"Hugging Face returned no Parquet files for {DATASET_ID}/train.")
+
+    total_examples = sum(PUBLISHED_SPLIT_SIZES.values())
+    validation_count = max(1, round(len(train_urls) * PUBLISHED_SPLIT_SIZES["validation"] / total_examples))
+    test_count = max(1, round(len(train_urls) * PUBLISHED_SPLIT_SIZES["test"] / total_examples))
+    train_count = len(train_urls) - validation_count - test_count
+    if train_count < 1:
+        raise RuntimeError("Not enough physical shards to create disjoint train/validation/test partitions.")
+
+    stable = _stable_hf_paths(train_urls)
+    _SHARD_LAYOUT_CACHE = {
+        "train": stable[:train_count],
+        "validation": stable[train_count:train_count + validation_count],
+        "test": stable[train_count + validation_count:],
+    }
+    _log(
+        "WARNING: repository metadata declares validation/test, but the Hub exposes only physical train files; "
+        f"using disjoint shard partitions ({train_count}/{validation_count}/{test_count}) based on published split sizes"
+    )
+    return _SHARD_LAYOUT_CACHE
+
+
+def _fetch_parquet_urls(split: str, connect_timeout: int, read_timeout: int, retries: int) -> list[str]:
+    """Fetch bounded-compatible paths without resolving/materializing all dataset rows."""
+    layout = _fetch_shard_layout(connect_timeout, read_timeout, retries)
+    urls = layout.get(split, [])
     if not urls:
-        raise RuntimeError(f"Hugging Face returned no Parquet files for {DATASET_ID}/{split}.")
+        raise RuntimeError(f"No effective Parquet shard partition is available for {split}.")
+    _log(f"{split}: first source path is {urls[0]}")
     return urls
 
 

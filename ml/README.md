@@ -114,6 +114,12 @@ python -u verify_data.py
 It must decode one real image from each effective split and end with `PREFLIGHT PASSED`. Training
 should not proceed if any split cannot produce an image.
 
+Raw Parquet rows expose the Image feature as a struct containing `bytes` and `path`, rather than
+always returning a `PIL.Image.Image`. The loader decodes embedded bytes with `BytesIO`, supports
+usable local/HTTPS paths, and still accepts already-decoded PIL images. It prints the first row's
+field names and safe type summary, up to ten rejected-row diagnostics, and a rejection-count summary;
+image byte contents are never printed.
+
 ## Limitations
 
 - ClothingADC describes validation/test labels as human-verified, but the current Hub publication exposes only

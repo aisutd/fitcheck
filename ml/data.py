@@ -13,6 +13,8 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
+from io import BytesIO
+from pathlib import Path
 from typing import Iterable
 from urllib.parse import quote, urljoin, urlparse
 
@@ -43,6 +45,99 @@ class RowReadTimeout(TimeoutError):
 def _log(message: str) -> None:
     timestamp = datetime.now().strftime("%H:%M:%S")
     print(f"[{timestamp}] {message}", flush=True)
+
+
+def _python_value(value):
+    """Convert Arrow-like scalar wrappers without changing normal Python values."""
+    if hasattr(value, "as_py") and callable(value.as_py):
+        return value.as_py()
+    return value
+
+
+def _describe_value(value) -> str:
+    """Describe row values without printing image bytes or other large payloads."""
+    value = _python_value(value)
+    if isinstance(value, dict):
+        parts = []
+        for key, nested in value.items():
+            nested = _python_value(nested)
+            if isinstance(nested, (bytes, bytearray, memoryview)):
+                parts.append(f"{key}=bytes[{len(nested)}]")
+            else:
+                parts.append(f"{key}={type(nested).__name__}")
+        return f"dict({', '.join(parts)})"
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return f"{type(value).__name__}[{len(value)}]"
+    return type(value).__name__
+
+
+def _normalize_text(value) -> str:
+    value = _python_value(value)
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace").strip()
+    return str(value).strip()
+
+
+def _decode_image(
+    value,
+    session: requests.Session,
+    timeout: tuple[int, int],
+) -> tuple[Image.Image | None, str | None]:
+    """Decode PIL, raw bytes, or Parquet Image structs into an owned RGB image."""
+    value = _python_value(value)
+    if isinstance(value, Image.Image):
+        try:
+            image = value.convert("RGB")
+            image.load()
+            return image, None
+        except Exception as error:
+            return None, f"PIL decode failed: {type(error).__name__}"
+
+    payload = None
+    path = None
+    if isinstance(value, dict):
+        payload = _python_value(value.get("bytes"))
+        path = _python_value(value.get("path"))
+    elif isinstance(value, (bytes, bytearray, memoryview)):
+        payload = value
+    else:
+        return None, f"unsupported image value: {_describe_value(value)}"
+
+    if isinstance(payload, memoryview):
+        payload = payload.tobytes()
+    elif isinstance(payload, bytearray):
+        payload = bytes(payload)
+    if isinstance(payload, bytes) and payload:
+        try:
+            with Image.open(BytesIO(payload)) as source:
+                image = source.convert("RGB")
+                image.load()
+            return image, None
+        except Exception as error:
+            return None, f"image bytes decode failed: {type(error).__name__}"
+
+    if isinstance(path, str) and path.strip():
+        path = path.strip()
+        try:
+            if urlparse(path).scheme in {"http", "https"}:
+                response = session.get(path, timeout=timeout)
+                response.raise_for_status()
+                with Image.open(BytesIO(response.content)) as source:
+                    image = source.convert("RGB")
+                    image.load()
+            else:
+                with Image.open(Path(path)) as source:
+                    image = source.convert("RGB")
+                    image.load()
+            return image, None
+        except Exception as error:
+            return None, f"image path decode failed: {type(error).__name__}"
+
+    if isinstance(value, dict):
+        return None, "image struct has neither non-empty bytes nor a usable path"
+    return None, "image bytes are empty"
 
 
 def _retry_session(retries: int) -> requests.Session:
@@ -237,7 +332,11 @@ def collect_split(
 
     examples: list[dict] = []
     seen_ids: set[str] = set()
-    skipped = 0
+    rejection_counts: Counter[str] = Counter()
+    rejection_logs = 0
+    rejected_rows = 0
+    image_session = _retry_session(network_retries)
+    image_timeout = (connect_timeout, read_timeout)
     started = time.monotonic()
     last_error: Exception | None = None
 
@@ -252,20 +351,44 @@ def collect_split(
                     row = next(iterator)
                 if not first_row_logged:
                     _log(f"{split}: received first decoded row after {time.monotonic() - started:.1f}s")
+                    field_types = {str(key): _describe_value(value) for key, value in row.items()}
+                    _log(f"{split}: first row fields/types={field_types}")
+                    _log(f"{split}: expected label fields={list(SOURCE_FIELDS.values())}")
                     first_row_logged = True
-                labels = {attribute: str(row.get(field, "")).strip() for attribute, field in SOURCE_FIELDS.items()}
-                image = row.get("image")
-                row_id = str(row.get("id", ""))
-                if not row_id or row_id in seen_ids or not isinstance(image, Image.Image) or any(not value for value in labels.values()):
-                    skipped += 1
+
+                labels = {attribute: _normalize_text(row.get(field)) for attribute, field in SOURCE_FIELDS.items()}
+                row_id = _normalize_text(row.get("id"))
+                rejection_reasons = []
+                if not row_id:
+                    rejection_reasons.append("missing id")
+                elif row_id in seen_ids:
+                    rejection_reasons.append("duplicate id")
+                for attribute, label in labels.items():
+                    if not label:
+                        rejection_reasons.append(f"missing label:{attribute}")
+
+                image, image_error = _decode_image(row.get("image"), image_session, image_timeout)
+                if image_error:
+                    rejection_reasons.append(image_error)
+
+                if rejection_reasons:
+                    rejected_rows += 1
+                    rejection_counts.update(rejection_reasons)
+                    if rejection_logs < 10:
+                        _log(
+                            f"{split}: rejected row id={row_id or '<missing>'}; "
+                            f"reasons={rejection_reasons}; image_type={_describe_value(row.get('image'))}"
+                        )
+                        rejection_logs += 1
                     continue
-                examples.append({"id": row_id, "image": image.convert("RGB"), "labels": labels})
+
+                examples.append({"id": row_id, "image": image, "labels": labels})
                 seen_ids.add(row_id)
                 if len(examples) == 1 or len(examples) % max(1, progress_every) == 0 or len(examples) == maximum:
                     category_count = len({item["labels"]["category"] for item in examples})
                     _log(
                         f"{split}: loaded {len(examples)}/{maximum} valid images "
-                        f"({skipped} skipped, {category_count} categories, {time.monotonic() - started:.1f}s)"
+                        f"({rejected_rows} skipped, {category_count} categories, {time.monotonic() - started:.1f}s)"
                     )
             break
         except StopIteration:
@@ -279,6 +402,8 @@ def collect_split(
             _log(f"{split}: stream interrupted ({type(error).__name__}: {error}); retrying in {delay}s")
             time.sleep(delay)
 
+    if rejection_counts:
+        _log(f"{split}: rejection summary={dict(rejection_counts)}")
     if not examples:
         detail = f" Last error: {last_error}" if last_error else ""
         raise RuntimeError(f"No valid ClothingADC examples were streamed from {split}.{detail}")

@@ -37,6 +37,13 @@ function uniqueRecommendations(items: string[]) {
   }).slice(0, 3);
 }
 
+function recognitionRiskLabel(riskScore: number | null) {
+  if (riskScore === null) return 'Insufficient Evidence';
+  if (riskScore <= 33) return 'Low Risk';
+  if (riskScore <= 66) return 'Moderate Risk';
+  return 'High Risk';
+}
+
 type BiasDetectionCardProps = {
   onAnalysesChange?: (analyses: SavedBiasAnalysis[]) => void;
 };
@@ -247,13 +254,15 @@ export function BiasDetectionCard({ onAnalysesChange }: BiasDetectionCardProps) 
               </View>
               <View style={styles.score}>
                 <Text style={result.riskScore === null ? styles.unscoredValue : styles.scoreValue}>
-                  {result.riskScore === null ? 'Not scored' : result.riskScore}
+                  {recognitionRiskLabel(result.riskScore)}
                 </Text>
-                {result.riskScore === null ? null : <Text style={styles.scoreUnit}>/100 risk</Text>}
+                {result.riskScore === null ? null : <Text style={styles.scoreUnit}>{result.riskScore}/100 recognition risk</Text>}
               </View>
             </View>
             <Text style={styles.summary}>{result.summary}</Text>
             <View style={styles.scopeNoteBox}>
+              <Text style={styles.scopeNoteLabel}>WHY THIS RATING</Text>
+              <Text style={styles.scopeNote}>{result.scoreRationale ?? 'There is not enough held-out group evidence to rate recognition risk. Confidence alone is not evidence of bias.'}</Text>
               <Text style={styles.scopeNoteLabel}>SINGLE-IMAGE CHECK</Text>
               <Text style={styles.scopeNote}>{result.scopeNote}</Text>
             </View>
@@ -487,7 +496,7 @@ export function BiasDetectionCard({ onAnalysesChange }: BiasDetectionCardProps) 
                   <Text numberOfLines={1} style={styles.savedName}>{saved.fileName}</Text>
                   <View style={styles.savedMetaRow}>
                     <Text style={styles.savedDate}>{new Date(saved.savedAt).toLocaleDateString()}</Text>
-                    <Text style={styles.savedRisk}>{saved.result.riskScore === null ? 'NOT SCORED' : `${saved.result.riskScore}/100 RISK`}</Text>
+                    <Text style={styles.savedRisk}>{recognitionRiskLabel(saved.result.riskScore).toUpperCase()}</Text>
                   </View>
                 </View>
               </Pressable>

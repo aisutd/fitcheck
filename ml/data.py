@@ -9,8 +9,11 @@ os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
 import signal
 import re
 import hashlib
+import math
+import random
 import threading
 import time
+import unicodedata
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
@@ -21,7 +24,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 import requests
 from datasets import DownloadConfig, load_dataset
-from PIL import Image
+from PIL import Image, ImageOps
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 import torch
@@ -33,6 +36,31 @@ DATASET_ID = "mikelmh025/ClothingADC"
 DATASET_CONFIG = "default"
 SOURCE_FIELDS = {"category": "class", "color": "color", "material": "material", "pattern": "pattern"}
 UNKNOWN_LABEL = "__unknown__"
+LABEL_ALIASES = {
+    "category": {
+        "t shirt": "T-Shirt",
+        "t-shirt": "T-Shirt",
+        "tshirt": "T-Shirt",
+        "tee": "T-Shirt",
+    },
+    "color": {
+        "gray": "Grey",
+        "multi color": "Multicolor",
+        "multi-color": "Multicolor",
+        "multi coloured": "Multicolor",
+    },
+    "material": {
+        "gore tex": "Gore-Tex",
+        "gore-tex": "Gore-Tex",
+    },
+    "pattern": {
+        "animal-print": "Animal Print",
+        "polka dots": "Polka Dot",
+        "stripes": "Striped",
+        "tie dye": "Tie-Dye",
+        "tie-dye": "Tie-Dye",
+    },
+}
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
 HF_BASE_URL = "https://huggingface.co/"
 _SHARD_LAYOUT_CACHE: dict[str, list[str]] | None = None
@@ -79,6 +107,52 @@ def _normalize_text(value) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace").strip()
     return str(value).strip()
+
+
+def normalize_label(attribute: str, value) -> str:
+    """Canonicalize noisy ClothingADC labels without merging distinct garment concepts."""
+    text = _normalize_text(value)
+    if not text:
+        return ""
+    text = unicodedata.normalize("NFKC", text)
+    text = re.sub(r"[_/]", " ", text)
+    text = re.sub(r"\s*[-–—]\s*", "-", text)
+    text = re.sub(r"\s+", " ", text).strip(" .,:;|")
+    if not text or text.casefold() in {"n/a", "na", "none", "null", "unknown", "__unknown__"}:
+        return UNKNOWN_LABEL
+    key = text.casefold()
+    alias = LABEL_ALIASES.get(attribute, {}).get(key)
+    if alias:
+        return alias
+    # Title casing removes duplicate classes caused only by inconsistent casing.
+    return text.title()
+
+
+class AttributeSafeAugment:
+    """Mild geometry-only augmentation that preserves category, color, material, and pattern."""
+
+    def __call__(self, image: Image.Image) -> Image.Image:
+        image = image.copy()
+        if random.random() < 0.5:
+            image = ImageOps.mirror(image)
+        if random.random() < 0.6:
+            width, height = image.size
+            scale = random.uniform(0.90, 1.0)
+            crop_width = max(1, round(width * scale))
+            crop_height = max(1, round(height * scale))
+            left = random.randint(0, max(0, width - crop_width))
+            top = random.randint(0, max(0, height - crop_height))
+            image = image.crop((left, top, left + crop_width, top + crop_height)).resize(
+                (width, height), Image.Resampling.BILINEAR
+            )
+        if random.random() < 0.3:
+            fill = image.resize((1, 1), Image.Resampling.BILINEAR).getpixel((0, 0))
+            image = image.rotate(
+                random.uniform(-5.0, 5.0),
+                resample=Image.Resampling.BILINEAR,
+                fillcolor=fill,
+            )
+        return image
 
 
 def _decode_image(
@@ -381,7 +455,7 @@ def collect_split(
                         _log(f"{split}: expected label fields={list(SOURCE_FIELDS.values())}")
                         first_row_logged = True
 
-                    labels = {attribute: _normalize_text(row.get(field)) for attribute, field in SOURCE_FIELDS.items()}
+                    labels = {attribute: normalize_label(attribute, row.get(field)) for attribute, field in SOURCE_FIELDS.items()}
                     row_id = _normalize_text(row.get("id"))
                     if row_id and not _row_belongs_to_split(row_id, split):
                         partition_filtered += 1
@@ -466,6 +540,36 @@ def coverage(examples: Iterable[dict]) -> dict[str, dict[str, int]]:
     return {attribute: dict(Counter(example["labels"][attribute] for example in examples)) for attribute in ATTRIBUTES}
 
 
+def split_fingerprint(examples: Iterable[dict]) -> str:
+    ordered_ids = "\n".join(example["id"] for example in examples)
+    return hashlib.sha256(ordered_ids.encode("utf-8")).hexdigest()
+
+
+def make_sample_weights(examples: list[dict]) -> torch.Tensor:
+    """Balance all four heads while keeping exactly the same unique training sample."""
+    counts = {attribute: Counter(example["labels"][attribute] for example in examples) for attribute in ATTRIBUTES}
+    raw = []
+    for example in examples:
+        rarity = [1.0 / math.sqrt(counts[attribute][example["labels"][attribute]]) for attribute in ATTRIBUTES]
+        raw.append(sum(rarity) / len(rarity))
+    mean = sum(raw) / max(1, len(raw))
+    normalized = [min(5.0, max(0.2, value / mean)) for value in raw]
+    return torch.tensor(normalized, dtype=torch.double)
+
+
+def make_class_weights(examples: list[dict], label_maps: dict[str, list[str]]) -> dict[str, torch.Tensor]:
+    weights = {}
+    for attribute in ATTRIBUTES:
+        counts = Counter(example["labels"][attribute] for example in examples)
+        raw = [1.0 / math.sqrt(counts[label]) if counts[label] else 1.0 for label in label_maps[attribute]]
+        mean = sum(raw) / max(1, len(raw))
+        weights[attribute] = torch.tensor(
+            [min(4.0, max(0.25, value / mean)) for value in raw],
+            dtype=torch.float32,
+        )
+    return weights
+
+
 def assert_diverse_splits(train: list[dict], validation: list[dict], test: list[dict], smoke: bool = False) -> dict:
     """Require meaningful per-split and shared label coverage before any model training begins."""
     named_splits = {"train": train, "validation": validation, "test": test}
@@ -538,8 +642,9 @@ def assert_no_id_leakage(*splits: list[dict]) -> None:
 
 
 class ClothingDataset(Dataset):
-    def __init__(self, examples: list[dict], label_maps: dict[str, list[str]]):
+    def __init__(self, examples: list[dict], label_maps: dict[str, list[str]], transform=None):
         self.examples = examples
+        self.transform = transform
         self.label_to_id = {
             attribute: {label: index for index, label in enumerate(labels)}
             for attribute, labels in label_maps.items()
@@ -550,11 +655,12 @@ class ClothingDataset(Dataset):
 
     def __getitem__(self, index):
         example = self.examples[index]
+        image = self.transform(example["image"]) if self.transform else example["image"]
         labels = {
             attribute: self.label_to_id[attribute].get(example["labels"][attribute], self.label_to_id[attribute][UNKNOWN_LABEL])
             for attribute in ATTRIBUTES
         }
-        return {"id": example["id"], "image": example["image"], "labels": labels}
+        return {"id": example["id"], "image": image, "labels": labels}
 
 
 def make_collator(processor):

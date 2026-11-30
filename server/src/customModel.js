@@ -10,6 +10,49 @@ function clampPercent(value) {
   return Math.round(Math.max(0, Math.min(1, numeric)) * 100);
 }
 
+function recognitionRisk(prediction, overallConfidence) {
+  const supportedGroups = (prediction?.heldOutEvidence?.groups ?? []).filter((group) => (
+    Number.isFinite(Number(group?.accuracy)) && Number(group?.sampleCount) >= 5
+  ));
+  if (supportedGroups.length === 0) {
+    return {
+      score: null,
+      rating: 'Insufficient Evidence',
+      rationale: 'No matching clothing group has at least 5 examples in the held-out test set. Prediction confidence alone is not evidence of bias.',
+      evidence: [],
+    };
+  }
+
+  const totalWeight = supportedGroups.reduce((sum, group) => sum + Math.min(Number(group.sampleCount), 25), 0);
+  const heldOutAccuracy = supportedGroups.reduce((sum, group) => (
+    sum + Number(group.accuracy) * Math.min(Number(group.sampleCount), 25)
+  ), 0) / totalWeight;
+  // Held-out clothing-group error is the primary signal. Confidence is a smaller
+  // image-level uncertainty signal and is never interpreted as demographic bias.
+  const score = Math.round((100 - heldOutAccuracy) * 0.8 + (100 - overallConfidence) * 0.2);
+  const rating = score <= 33 ? 'Low Risk' : score <= 66 ? 'Moderate Risk' : 'High Risk';
+  const groupSummary = supportedGroups.map((group) => {
+    const difference = Number(group.accuracy) - Number(group.attributeAccuracy);
+    const comparison = Number.isFinite(difference)
+      ? ` (${Math.abs(difference).toFixed(1)} points ${difference < 0 ? 'below' : 'above'} the ${group.attribute} average)`
+      : '';
+    return `${group.attribute} ${group.label}: ${Number(group.accuracy).toFixed(1)}% across ${group.sampleCount} held-out photos${comparison}`;
+  });
+  const belowAverageGroups = supportedGroups
+    .map((group) => ({ ...group, gap: Number(group.accuracy) - Number(group.attributeAccuracy) }))
+    .filter((group) => Number.isFinite(group.gap) && group.gap < 0)
+    .sort((left, right) => left.gap - right.gap);
+  const disparityNote = belowAverageGroups.length > 0
+    ? ` The largest relevant disparity is ${belowAverageGroups[0].attribute} ${belowAverageGroups[0].label}, ${Math.abs(belowAverageGroups[0].gap).toFixed(1)} points below that attribute's average.`
+    : ' None of the matched clothing groups scored below its attribute average.';
+  return {
+    score,
+    rating,
+    rationale: `${rating}: matching clothing groups averaged ${heldOutAccuracy.toFixed(1)}% accuracy on held-out data, while this image's average prediction confidence is ${overallConfidence}%.${disparityNote} This is recognition risk, not confirmed demographic bias.`,
+    evidence: groupSummary,
+  };
+}
+
 async function readJson(response) {
   const body = await response.text();
   let payload;
@@ -67,6 +110,7 @@ export function customPredictionToBiasAnalysis(prediction) {
     prediction?.confidences?.pattern,
   ].map(clampPercent).reduce((sum, value) => sum + value, 0) / 4);
   const modelName = prediction?.modelName ?? 'FitCheck MobileNetV2';
+  const risk = recognitionRisk(prediction, overallConfidence);
 
   return {
     recognition: {
@@ -96,14 +140,14 @@ export function customPredictionToBiasAnalysis(prediction) {
     },
     summary: `${prediction?.category ?? 'Unclear'} · ${prediction?.color ?? 'Unclear'} · ${prediction?.material ?? 'Unclear'} · ${prediction?.pattern ?? 'Unclear'}`,
     scopeNote: 'This result measures clothing tagging only. ClothingADC has no demographic labels, so it cannot establish demographic bias or fairness.',
-    riskScore: null,
-    scoreRationale: null,
+    riskScore: risk.score,
+    scoreRationale: risk.rationale,
     findings: [
       {
-        category: 'clothing_recognition', label: 'Custom clothing tags', status: 'none_observed', confidence: overallConfidence >= 70 ? 'high' : overallConfidence >= 40 ? 'medium' : 'low',
-        evidence: [`${prediction?.category ?? 'Unclear'} category; ${prediction?.pattern ?? 'Unclear'} pattern.`],
-        explanation: 'Labels and confidence scores come directly from the locally trained multi-head classifier.',
-        recommendation: 'Compare predictions with reviewed ground truth before relying on them.',
+        category: 'clothing_recognition', label: `Recognition risk · ${risk.rating}`, status: risk.score === null ? 'insufficient_evidence' : risk.score > 33 ? 'potential_concern' : 'none_observed', confidence: overallConfidence >= 70 ? 'high' : overallConfidence >= 40 ? 'medium' : 'low',
+        evidence: risk.evidence,
+        explanation: risk.rationale,
+        recommendation: 'Manual correction is optional; use it when you know the ground-truth clothing tag.',
       },
       ...['cultural_representation', 'fashion_inclusivity', 'stereotyping'].map((category) => ({
         category,
@@ -116,8 +160,8 @@ export function customPredictionToBiasAnalysis(prediction) {
       })),
     ],
     recommendations: [
-      'Review low-confidence clothing tags.',
-      'Evaluate each ClothingADC attribute on held-out test data.',
+      risk.score !== null && risk.score > 33 ? 'Review clothing tags before relying on this result.' : 'Use manual correction only when you can verify the clothing tag.',
+      'Compare clothing-group performance on held-out test data.',
       'Do not interpret clothing-group gaps as demographic fairness.',
     ],
   };

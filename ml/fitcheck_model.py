@@ -37,10 +37,19 @@ class FitCheckMultiHeadModel(nn.Module):
         for parameter in self.backbone.parameters():
             parameter.requires_grad = False
 
+    def unfreeze_backbone(self) -> None:
+        for parameter in self.backbone.parameters():
+            parameter.requires_grad = True
 
-def build_model(label_maps: Dict[str, list[str]], backbone_name: str = DEFAULT_BACKBONE, freeze_backbone: bool = True):
+
+def build_model(
+    label_maps: Dict[str, list[str]],
+    backbone_name: str = DEFAULT_BACKBONE,
+    freeze_backbone: bool = True,
+    dropout: float = 0.3,
+):
     backbone = MobileNetV2Model.from_pretrained(backbone_name)
-    model = FitCheckMultiHeadModel(backbone, label_maps)
+    model = FitCheckMultiHeadModel(backbone, label_maps, dropout=dropout)
     if freeze_backbone:
         model.freeze_backbone()
     return model

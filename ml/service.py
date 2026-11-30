@@ -41,6 +41,49 @@ def decode_image(data: bytes) -> Image.Image:
         raise HTTPException(status_code=400, detail="A valid JPG, PNG, or WebP image is required.") from error
 
 
+def held_out_group_evidence(prediction: dict) -> dict:
+    """Return only test-set evidence that matches this prediction's clothing labels."""
+    metadata = runtime.get("metadata") or {}
+    test_metrics = metadata.get("testMetrics") or {}
+    attributes = test_metrics.get("attributes") or {}
+    matched_groups = []
+
+    for attribute in ATTRIBUTES:
+        predicted_label = str(prediction.get(attribute, "")).strip()
+        if not predicted_label:
+            continue
+        attribute_metrics = attributes.get(attribute) or {}
+        groups = attribute_metrics.get("groups") or []
+        matches = [
+            group for group in groups
+            if str(group.get("label", "")).strip().casefold() == predicted_label.casefold()
+        ]
+        sample_count = sum(int(group.get("sampleCount", 0)) for group in matches)
+        if sample_count <= 0:
+            continue
+        weighted_accuracy = sum(
+            float(group.get("accuracy", 0)) * int(group.get("sampleCount", 0))
+            for group in matches
+        ) / sample_count
+        matched_groups.append({
+            "attribute": attribute,
+            "label": predicted_label,
+            "accuracy": round(weighted_accuracy, 2),
+            "attributeAccuracy": attribute_metrics.get("accuracy"),
+            "sampleCount": sample_count,
+        })
+
+    return {
+        "source": "ClothingADC held-out test split",
+        "overallAccuracy": test_metrics.get("overallAccuracy"),
+        "groups": matched_groups,
+        "scope": test_metrics.get(
+            "fairnessScope",
+            "Clothing-group performance only; demographic fairness is not measured.",
+        ),
+    }
+
+
 def predict_images(images: list[Image.Image], ids: list[str]):
     if runtime["model"] is None:
         raise HTTPException(status_code=503, detail=f"Custom model artifacts are not ready: {runtime['error']}")
@@ -56,6 +99,7 @@ def predict_images(images: list[Image.Image], ids: list[str]):
             label_index = int(probabilities.argmax().item())
             result[attribute] = runtime["metadata"]["labelMaps"][attribute][label_index]
             result["confidences"][attribute] = round(float(probabilities[label_index].item()), 6)
+        result["heldOutEvidence"] = held_out_group_evidence(result)
         predictions.append(result)
     return predictions
 

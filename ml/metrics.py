@@ -7,7 +7,7 @@ from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 from fitcheck_model import ATTRIBUTES
 
 
-def compute_metrics(truth: dict[str, list[int]], predictions: dict[str, list[int]], label_maps: dict[str, list[str]]) -> dict:
+def compute_metrics_from_labels(truth: dict[str, list[str]], predictions: dict[str, list[str]]) -> dict:
     attributes = {}
     for attribute in ATTRIBUTES:
         y_true = truth[attribute]
@@ -16,9 +16,8 @@ def compute_metrics(truth: dict[str, list[int]], predictions: dict[str, list[int
         group_totals = defaultdict(int)
         group_correct = defaultdict(int)
         for expected, predicted in zip(y_true, y_pred):
-            label = label_maps[attribute][expected]
-            group_totals[label] += 1
-            group_correct[label] += int(expected == predicted)
+            group_totals[expected] += 1
+            group_correct[expected] += int(expected == predicted)
         groups = [
             {
                 "label": label,
@@ -46,3 +45,15 @@ def compute_metrics(truth: dict[str, list[int]], predictions: dict[str, list[int
         "attributes": attributes,
         "fairnessScope": "Clothing-group performance only. ClothingADC has no demographic labels, so demographic fairness is not measured.",
     }
+
+
+def compute_metrics(truth: dict[str, list[int]], predictions: dict[str, list[int]], label_maps: dict[str, list[str]]) -> dict:
+    truth_labels = {
+        attribute: [label_maps[attribute][index] for index in truth[attribute]]
+        for attribute in ATTRIBUTES
+    }
+    prediction_labels = {
+        attribute: [label_maps[attribute][index] for index in predictions[attribute]]
+        for attribute in ATTRIBUTES
+    }
+    return compute_metrics_from_labels(truth_labels, prediction_labels)

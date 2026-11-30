@@ -8,7 +8,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoImageProcessor
 
-from data import ClothingDataset, collect_split, make_collator
+from data import ClothingDataset, collect_split, make_collator, split_fingerprint
 from fitcheck_model import ATTRIBUTES, load_artifacts
 from metrics import compute_metrics
 
@@ -40,6 +40,17 @@ def main():
         row_timeout=args.row_timeout,
         network_retries=args.network_retries,
     )
+    manifest_path = args.artifact_dir / "split_manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected = manifest.get("fingerprints", {}).get("test")
+        actual = split_fingerprint(examples)
+        if expected and actual != expected:
+            raise RuntimeError(
+                f"Held-out test fingerprint changed: expected {expected}, received {actual}. "
+                "Refusing an incomparable evaluation."
+            )
+        print(f"Held-out test fingerprint verified: {actual}", flush=True)
     loader = DataLoader(ClothingDataset(examples, metadata["labelMaps"]), batch_size=args.batch_size, shuffle=False, collate_fn=make_collator(processor), num_workers=0)
     truth = {attribute: [] for attribute in ATTRIBUTES}
     predictions = {attribute: [] for attribute in ATTRIBUTES}

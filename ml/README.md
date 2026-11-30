@@ -15,8 +15,8 @@ streams bounded samples instead of downloading the full 99.6 GB dataset.
 - A CUDA GPU is recommended but optional
 - Around 5 GB free for Python packages, model cache, and a bounded sample
 
-This computer currently has no Python runtime and no detected NVIDIA GPU, so training was not run
-locally. Use the included Colab notebook for the quickest GPU path.
+Use the included Colab notebook with a T4 GPU for the full improvement run. The production command is
+locked to 1,200 training, 300 validation, and 300 test images.
 
 ## Train
 
@@ -29,18 +29,37 @@ python -m pip install -r requirements.txt
 # First verify the pipeline. Its metrics are explicitly marked non-production when coverage is low.
 python -u train.py --smoke --shuffle-buffer 64 --max-train-shards 4 --max-eval-shards 4
 
-# Practical prototype run (increase samples/epochs if Colab capacity permits).
-python -u train.py --train-samples 1200 --validation-samples 300 --test-samples 300 --epochs 3 --batch-size 32 --shuffle-buffer 256 --max-train-shards 12 --max-eval-shards 12
+# Full bounded improvement run (20 is a maximum; early stopping may finish sooner).
+python -u train.py --output-dir artifacts/fitcheck-mobilenet-v2-improved `
+  --baseline-artifact-dir artifacts/fitcheck-mobilenet-v2-baseline-35.41-2026-11-29 `
+  --train-samples 1200 --validation-samples 300 --test-samples 300 `
+  --epochs 20 --early-stopping-patience 4 --freeze-backbone-epochs 2 `
+  --batch-size 32 --learning-rate 3e-4 --backbone-learning-rate 3e-5 `
+  --shuffle-buffer 256 --max-train-shards 12 --max-eval-shards 12
 ```
 
-Artifacts are written once to `ml/artifacts/fitcheck-mobilenet-v2/`; application startup never
-retrains the model. `metadata.json` records split sizes, label coverage, training history, held-out
-metrics, limitations, and whether the run was only a smoke test.
+The improved pipeline canonicalizes casing, whitespace, punctuation, and a small set of documented
+label aliases without merging distinct garment concepts. It keeps the same unique 1,200-image
+training sample, but uses a multi-attribute weighted sampler and class-weighted, label-smoothed
+losses to reduce majority-class dominance. Geometry-only augmentation (horizontal reflection, mild
+crop, and a small rotation) preserves clothing category, color, material, and pattern.
+
+The classification heads warm up for two epochs. The pretrained MobileNetV2 backbone is then
+fine-tuned with a lower learning rate. AdamW uses cosine decay with linear warmup, mixed precision on
+CUDA, gradient clipping, up to 20 epochs, and four-epoch early stopping. Every validation improvement
+saves `best-validation-checkpoint.pt`; final `model.pt` is loaded from that best state, not the final
+epoch.
+
+`split_manifest.json` records every ordered image ID and SHA-256 split fingerprint. Training balance
+is applied only by the sampler, so the validation and test image sets are never resampled. When the
+backed-up baseline is available, both models are evaluated against the same in-memory test examples
+and `comparison.json` reports overall/attribute accuracy changes and clothing-group gap changes under
+the same exact-match rule.
 
 ## Evaluate a saved model
 
 ```powershell
-python evaluate.py --artifact-dir artifacts/fitcheck-mobilenet-v2 --test-samples 1000
+python evaluate.py --artifact-dir artifacts/fitcheck-mobilenet-v2-improved --test-samples 300
 ```
 
 Metrics include actual accuracy, macro precision, macro recall, macro F1, per-label sample counts,
@@ -75,9 +94,20 @@ The container exposes the same local service at `http://127.0.0.1:8000`.
 
 ## Colab
 
-Open `notebooks/FitCheck_ClothingADC_Training.ipynb`, enable a GPU runtime, run the smoke cells, then
-run the prototype training cell. Download the generated `fitcheck-mobilenet-v2.zip`, extract it into
-`ml/artifacts/fitcheck-mobilenet-v2/`, and start the inference service above.
+Open `notebooks/FitCheck_ClothingADC_Training.ipynb`, select a T4 GPU, and run cells in order. Upload
+the zipped baseline backup when prompted so the notebook can produce a comparable before/after
+report. Download `fitcheck-mobilenet-v2-improved.zip` only after reviewing `comparison.json`.
+
+To deploy the improved model without retraining:
+
+1. Stop the custom-model service.
+2. Keep the existing `ml/artifacts/fitcheck-mobilenet-v2-baseline-35.41-2026-11-29/` backup.
+3. Extract the improved download as `ml/artifacts/fitcheck-mobilenet-v2/`.
+4. Restart the model service and confirm `/health` reports `ready: true`.
+5. Keep `AI_PROVIDER=custom` and `ALLOW_GEMINI_FALLBACK=false`.
+
+Do not deploy solely because training loss decreased. Require a real held-out accuracy improvement
+and inspect per-group gaps. Clothing-group gaps remain recognition diagnostics, not demographic bias.
 
 ### Why the old Colab run stopped at 108/108
 

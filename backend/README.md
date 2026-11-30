@@ -8,7 +8,7 @@ MobileNetV2 service. Gemini remains available only as a temporary, explicitly co
 1. Train/download the model and start `../ml/service.py` on port 8000.
 2. Copy `.env.example` to `.env` and use `AI_PROVIDER=custom`.
 3. Run `npm install` and `npm start`.
-4. Set `EXPO_PUBLIC_API_BASE_URL=http://localhost:8787` in `tagging-accuracy/.env` for web.
+4. Set `EXPO_PUBLIC_API_BASE_URL=http://localhost:8787` in `../frontend/.env` for web.
    For Expo Go on a phone, use the computer's LAN address instead of `localhost`.
 
 `ALLOW_GEMINI_FALLBACK` defaults to enabled for existing un-migrated `.env` files. Set it to `false`

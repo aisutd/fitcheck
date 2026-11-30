@@ -5,9 +5,9 @@ application architecture or retraining the model.
 
 ## Repository layout
 
-- `tagging-accuracy/` — Expo/React Native dashboard, image upload, Fairness Signal, recognition-risk
+- `frontend/` — Expo/React Native dashboard, image upload, Fairness Signal, recognition-risk
   explanation, optional manual review, and locally saved analyses.
-- `server/` — Node API that validates uploads, calls the local custom-model service, evaluates bounded
+- `backend/` — Node API that validates uploads, calls the local custom-model service, evaluates bounded
   ClothingADC samples, and returns the existing schema used by the dashboard.
 - `ml/service.py` — FastAPI inference service for the committed MobileNetV2 artifacts.
 - `ml/artifacts/fitcheck-mobilenet-v2/` — original working model, processor configuration, metadata,
@@ -47,7 +47,7 @@ Open `http://127.0.0.1:8000/health`. It should report `ready: true` and the mode
 ### 2. Existing Node backend
 
 ```powershell
-Set-Location server
+Set-Location backend
 npm install
 Copy-Item .env.example .env -ErrorAction SilentlyContinue
 npm start
@@ -60,7 +60,7 @@ port 8787. Open `http://127.0.0.1:8787/health` and verify `provider: custom`,
 ### 3. Existing Expo dashboard
 
 ```powershell
-Set-Location tagging-accuracy
+Set-Location frontend
 npm install
 $env:EXPO_PUBLIC_API_BASE_URL="http://127.0.0.1:8787"
 npm run web -- --port 8081

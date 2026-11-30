@@ -22,7 +22,7 @@ Scan the QR code with Expo Go, or press `a`/`i` in the Expo terminal.
 - Tap-to-switch dimension rail with animated metric reveals
 - AI Insights treatment and an animated blurred information sheet
 - JPG, PNG, and WebP outfit selection through Expo Image Picker
-- An animated **Analyze Bias** flow backed by the local custom-model API in `../server`
+- An animated **Analyze Bias** flow backed by the local custom-model API in `../backend`
 - Evidence-qualified category findings that separate potential concerns from confirmed bias
 - A private local **Saved analyses** gallery with compressed thumbnails and restored AI findings
 - Human verification controls that turn a completed analysis into a real recognition test
@@ -56,7 +56,7 @@ because ClothingADC does not contain suitable ground truth; the UI displays that
 
 The upload UI calls `src/services/biasAnalysis.ts`, which sends the image to the backend URL in
 `EXPO_PUBLIC_API_BASE_URL`. Train or download the saved artifacts described in `../ml/README.md`,
-start the local inference service, and then start `../server`. The backend validates the upload and
+start the local inference service, and then start `../backend`. The backend validates the upload and
 returns real category, color, material, pattern, and confidence predictions. No Gemini key is needed.
 
 Completed personal fairness checks are compressed and stored locally with AsyncStorage. Native

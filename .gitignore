@@ -28,6 +28,11 @@ ios/build/
 
 # Custom model runtime artifacts and Python caches
 ml/.venv/
-ml/artifacts/
+ml/artifacts/*
+!ml/artifacts/fitcheck-mobilenet-v2/
+!ml/artifacts/fitcheck-mobilenet-v2/model.pt
+!ml/artifacts/fitcheck-mobilenet-v2/metadata.json
+!ml/artifacts/fitcheck-mobilenet-v2/evaluation.json
+!ml/artifacts/fitcheck-mobilenet-v2/preprocessor_config.json
 ml/**/__pycache__/
 ml/.cache/

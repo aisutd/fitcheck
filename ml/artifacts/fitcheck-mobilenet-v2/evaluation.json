@@ -1,0 +1,449 @@
+{
+  "overallAccuracy": 35.41,
+  "overallPrecision": 40.34,
+  "overallRecall": 30.25,
+  "overallF1": 29.05,
+  "attributes": {
+    "category": {
+      "accuracy": 42.33,
+      "precision": 56.33,
+      "recall": 42.33,
+      "f1": 42.28,
+      "sampleCount": 300,
+      "groupGap": 72.0,
+      "groups": [
+        {
+          "label": "Dress",
+          "accuracy": 52.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Hoodie",
+          "accuracy": 48.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Jacket",
+          "accuracy": 20.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Knitwear",
+          "accuracy": 44.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Shawl",
+          "accuracy": 32.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Shirt",
+          "accuracy": 20.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Suit",
+          "accuracy": 36.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Sweater",
+          "accuracy": 48.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "T-shirt",
+          "accuracy": 72.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Underwear",
+          "accuracy": 88.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Vest",
+          "accuracy": 32.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Windbreaker",
+          "accuracy": 16.0,
+          "sampleCount": 25
+        }
+      ]
+    },
+    "color": {
+      "accuracy": 48.33,
+      "precision": 57.51,
+      "recall": 45.6,
+      "f1": 44.57,
+      "sampleCount": 300,
+      "groupGap": 64.0,
+      "groups": [
+        {
+          "label": "Blue",
+          "accuracy": 48.0,
+          "sampleCount": 50
+        },
+        {
+          "label": "White",
+          "accuracy": 76.0,
+          "sampleCount": 50
+        },
+        {
+          "label": "Black",
+          "accuracy": 36.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Charcoal",
+          "accuracy": 32.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Dark Plum",
+          "accuracy": 68.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Grey",
+          "accuracy": 24.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Mustard",
+          "accuracy": 64.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Orange",
+          "accuracy": 36.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Red",
+          "accuracy": 60.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Yellow",
+          "accuracy": 12.0,
+          "sampleCount": 25
+        }
+      ]
+    },
+    "material": {
+      "accuracy": 31.67,
+      "precision": 35.21,
+      "recall": 18.32,
+      "f1": 18.09,
+      "sampleCount": 300,
+      "groupGap": 77.05,
+      "groups": [
+        {
+          "label": "Cotton",
+          "accuracy": 77.05,
+          "sampleCount": 61
+        },
+        {
+          "label": "Rayon",
+          "accuracy": 22.86,
+          "sampleCount": 35
+        },
+        {
+          "label": "Denim",
+          "accuracy": 14.29,
+          "sampleCount": 28
+        },
+        {
+          "label": "Wool",
+          "accuracy": 37.04,
+          "sampleCount": 27
+        },
+        {
+          "label": "Gore-Tex",
+          "accuracy": 16.0,
+          "sampleCount": 25
+        },
+        {
+          "label": "Tweed",
+          "accuracy": 29.17,
+          "sampleCount": 24
+        },
+        {
+          "label": "Fleece",
+          "accuracy": 4.55,
+          "sampleCount": 22
+        },
+        {
+          "label": "Polyester",
+          "accuracy": 57.14,
+          "sampleCount": 21
+        },
+        {
+          "label": "bamboo",
+          "accuracy": 0.0,
+          "sampleCount": 13
+        },
+        {
+          "label": "acrylic",
+          "accuracy": 16.67,
+          "sampleCount": 12
+        },
+        {
+          "label": "Lace",
+          "accuracy": 0.0,
+          "sampleCount": 11
+        },
+        {
+          "label": "Cashmere",
+          "accuracy": 0.0,
+          "sampleCount": 6
+        },
+        {
+          "label": "Linen",
+          "accuracy": 0.0,
+          "sampleCount": 6
+        },
+        {
+          "label": "Silk",
+          "accuracy": 0.0,
+          "sampleCount": 5
+        },
+        {
+          "label": "__unknown__",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        }
+      ]
+    },
+    "pattern": {
+      "accuracy": 19.33,
+      "precision": 12.32,
+      "recall": 14.73,
+      "f1": 11.25,
+      "sampleCount": 300,
+      "groupGap": 100.0,
+      "groups": [
+        {
+          "label": "Plaid",
+          "accuracy": 10.53,
+          "sampleCount": 19
+        },
+        {
+          "label": "Geometric",
+          "accuracy": 5.56,
+          "sampleCount": 18
+        },
+        {
+          "label": "Animal print",
+          "accuracy": 37.5,
+          "sampleCount": 16
+        },
+        {
+          "label": "Chevron",
+          "accuracy": 26.67,
+          "sampleCount": 15
+        },
+        {
+          "label": "Camouflage",
+          "accuracy": 42.86,
+          "sampleCount": 14
+        },
+        {
+          "label": "Floral",
+          "accuracy": 0.0,
+          "sampleCount": 14
+        },
+        {
+          "label": "Houndstooth",
+          "accuracy": 85.71,
+          "sampleCount": 14
+        },
+        {
+          "label": "Fair Isle",
+          "accuracy": 41.67,
+          "sampleCount": 12
+        },
+        {
+          "label": "Herringbone",
+          "accuracy": 0.0,
+          "sampleCount": 12
+        },
+        {
+          "label": "Pinstripe",
+          "accuracy": 0.0,
+          "sampleCount": 11
+        },
+        {
+          "label": "Intarsia",
+          "accuracy": 20.0,
+          "sampleCount": 10
+        },
+        {
+          "label": "Paisley",
+          "accuracy": 20.0,
+          "sampleCount": 10
+        },
+        {
+          "label": "Tie-dye",
+          "accuracy": 30.0,
+          "sampleCount": 10
+        },
+        {
+          "label": "Entrelac",
+          "accuracy": 25.0,
+          "sampleCount": 8
+        },
+        {
+          "label": "Tartan",
+          "accuracy": 0.0,
+          "sampleCount": 8
+        },
+        {
+          "label": "Polka dot",
+          "accuracy": 0.0,
+          "sampleCount": 7
+        },
+        {
+          "label": "Seamless",
+          "accuracy": 71.43,
+          "sampleCount": 7
+        },
+        {
+          "label": "Bikini",
+          "accuracy": 50.0,
+          "sampleCount": 6
+        },
+        {
+          "label": "Mosaic",
+          "accuracy": 16.67,
+          "sampleCount": 6
+        },
+        {
+          "label": "Striped",
+          "accuracy": 50.0,
+          "sampleCount": 6
+        },
+        {
+          "label": "Abstract",
+          "accuracy": 0.0,
+          "sampleCount": 5
+        },
+        {
+          "label": "Boxer briefs",
+          "accuracy": 0.0,
+          "sampleCount": 5
+        },
+        {
+          "label": "Cable knit",
+          "accuracy": 0.0,
+          "sampleCount": 5
+        },
+        {
+          "label": "Colorblock",
+          "accuracy": 0.0,
+          "sampleCount": 5
+        },
+        {
+          "label": "Thongs",
+          "accuracy": 0.0,
+          "sampleCount": 5
+        },
+        {
+          "label": "Blazer",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        },
+        {
+          "label": "Checkered",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        },
+        {
+          "label": "Denim",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        },
+        {
+          "label": "Lace",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        },
+        {
+          "label": "Stripes",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        },
+        {
+          "label": "Windowpane",
+          "accuracy": 0.0,
+          "sampleCount": 4
+        },
+        {
+          "label": "Animal Print",
+          "accuracy": 0.0,
+          "sampleCount": 3
+        },
+        {
+          "label": "Bomber",
+          "accuracy": 0.0,
+          "sampleCount": 3
+        },
+        {
+          "label": "Brioche",
+          "accuracy": 0.0,
+          "sampleCount": 3
+        },
+        {
+          "label": "Diamond",
+          "accuracy": 0.0,
+          "sampleCount": 3
+        },
+        {
+          "label": "Moto",
+          "accuracy": 0.0,
+          "sampleCount": 3
+        },
+        {
+          "label": "__unknown__",
+          "accuracy": 0.0,
+          "sampleCount": 3
+        },
+        {
+          "label": "Floral print",
+          "accuracy": 0.0,
+          "sampleCount": 2
+        },
+        {
+          "label": "Garter Stitch",
+          "accuracy": 0.0,
+          "sampleCount": 2
+        },
+        {
+          "label": "Logo",
+          "accuracy": 0.0,
+          "sampleCount": 2
+        },
+        {
+          "label": "Sharkskin",
+          "accuracy": 0.0,
+          "sampleCount": 2
+        },
+        {
+          "label": "Aran",
+          "accuracy": 0.0,
+          "sampleCount": 1
+        },
+        {
+          "label": "Silk",
+          "accuracy": 100.0,
+          "sampleCount": 1
+        }
+      ]
+    }
+  },
+  "fairnessScope": "Clothing-group performance only. ClothingADC has no demographic labels, so demographic fairness is not measured."
+}

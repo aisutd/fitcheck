@@ -98,42 +98,27 @@ function ActionButton({ title, onPress, secondary = false, disabled = false, acc
   );
 }
 
-function ChoiceRow({ label, values, selected, onSelect, multi = false }) {
-  return (
-    <View style={styles.formGroup}>
-      <Text style={styles.formLabel}>{label}</Text>
-      <View style={styles.choiceRow}>
-        {values.map((value) => {
-          const active = Array.isArray(selected) ? selected.includes(value) : selected === value;
-          return (
-            <Pressable
-              key={value}
-              accessibilityRole={multi ? 'checkbox' : 'radio'}
-              accessibilityLabel={value}
-              accessibilityState={{ checked: active, selected: active }}
-              onPress={() => onSelect(value)}
-              style={[styles.choiceChip, active && styles.choiceChipSelected]}
-            >
-              <Text style={[styles.choiceChipText, active && styles.choiceChipTextSelected]}>
-                {value}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
+function FilterDropdown({
+  label,
+  options,
+  selected,
+  expanded,
+  onToggle,
+  onSelect,
+  multi = false,
+  formControl = false,
+}) {
+  const isSelected = (option) => (
+    Array.isArray(selected) ? selected.includes(option.value) : option.value === selected
   );
-}
-
-function FilterDropdown({ label, options, selected, expanded, onToggle, onSelect }) {
-  const selectedLabel = options.find((option) => option.value === selected)?.label ?? '';
+  const selectedLabel = options.filter(isSelected).map((option) => option.label).join(', ') || 'Select...';
 
   return (
-    <View style={styles.filterDropdownGroup}>
-      <Text style={styles.filterDropdownLabel}>{label}</Text>
+    <View style={formControl ? styles.formDropdownGroup : styles.filterDropdownGroup}>
+      <Text style={formControl ? styles.formLabel : styles.filterDropdownLabel}>{label}</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${selectedLabel}`}
+        accessibilityLabel={`${expanded ? 'Close' : 'Open'} ${label} dropdown: ${selectedLabel}`}
         accessibilityState={{ expanded }}
         onPress={onToggle}
         style={styles.filterDropdownTrigger}
@@ -150,13 +135,13 @@ function FilterDropdown({ label, options, selected, expanded, onToggle, onSelect
           {options.map((option) => (
             <Pressable
               key={String(option.value)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: option.value === selected }}
+              accessibilityRole={multi ? 'checkbox' : 'button'}
+              accessibilityState={{ checked: isSelected(option), selected: isSelected(option) }}
               onPress={() => onSelect(option.value)}
               style={styles.filterDropdownOption}
             >
               <Text style={styles.filterDropdownOptionText}>{option.label}</Text>
-              {option.value === selected ? (
+              {isSelected(option) ? (
                 <Ionicons name="checkmark" size={16} color={COLORS.green} />
               ) : null}
             </Pressable>
@@ -164,6 +149,23 @@ function FilterDropdown({ label, options, selected, expanded, onToggle, onSelect
         </ScrollView>
       ) : null}
     </View>
+  );
+}
+
+function ChoiceDropdown({ label, values, selected, onSelect, multi = false }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <FilterDropdown
+      label={label}
+      options={values.map((value) => ({ value, label: value }))}
+      selected={selected}
+      expanded={expanded}
+      onToggle={() => setExpanded((current) => !current)}
+      onSelect={onSelect}
+      multi={multi}
+      formControl
+    />
   );
 }
 
@@ -241,7 +243,7 @@ export default function WardrobeScreen({
   const [fitFilter, setFitFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [availabilityFilter, setAvailabilityFilter] = useState(null);
-  const [openFilter, setOpenFilter] = useState('');
+  const [openFilters, setOpenFilters] = useState({});
   const [sort, setSort] = useState('recent');
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(null);
@@ -660,7 +662,8 @@ export default function WardrobeScreen({
                 value={form.name}
               />
 
-              <ChoiceRow
+              <ChoiceDropdown
+                key="category"
                 label="Category *"
                 values={WARDROBE_CATEGORIES.map((value) => CATEGORY_LABELS[value])}
                 selected={CATEGORY_LABELS[form.category]}
@@ -688,14 +691,16 @@ export default function WardrobeScreen({
                 style={styles.textInput}
                 value={form.color}
               />
-              <ChoiceRow
+              <ChoiceDropdown
+                key="color-family"
                 label="Color family"
                 values={COLOR_FAMILIES}
                 selected={form.colorFamily}
                 onSelect={(value) => updateForm('colorFamily', form.colorFamily === value ? '' : value)}
               />
               {['top', 'bottom', 'layer'].includes(form.category) ? (
-                <ChoiceRow
+                <ChoiceDropdown
+                  key="fit"
                   label="Fit"
                   values={[...new Set([...FITS, form.recognizedFit].filter(Boolean))]}
                   selected={form.fit}
@@ -714,7 +719,8 @@ export default function WardrobeScreen({
                 value={form.size}
               />
               {form.category === 'shoes' ? (
-                <ChoiceRow
+                <ChoiceDropdown
+                  key="shoe-size-system"
                   label="Shoe size system"
                   values={['US', 'UK', 'EU']}
                   selected={form.sizeSystem}
@@ -730,21 +736,24 @@ export default function WardrobeScreen({
                 style={styles.textInput}
                 value={form.styleTags.join(', ')}
               />
-              <ChoiceRow
+              <ChoiceDropdown
+                key="season"
                 label="Season"
                 values={SEASONS}
                 selected={form.seasons}
                 multi
                 onSelect={(value) => toggleFormList('seasons', value)}
               />
-              <ChoiceRow
+              <ChoiceDropdown
+                key="occasions"
                 label="Suitable occasions · optional"
                 values={OCCASIONS}
                 selected={form.occasions}
                 multi
                 onSelect={(value) => toggleFormList('occasions', value)}
               />
-              <ChoiceRow
+              <ChoiceDropdown
+                key="conditions"
                 label="Conditions · only when known"
                 values={WEATHER_TAGS.map((tag) => tag.label)}
                 selected={(form.weatherTags || []).map(
@@ -756,13 +765,15 @@ export default function WardrobeScreen({
                   if (id) toggleFormList('weatherTags', id);
                 }}
               />
-              <ChoiceRow
+              <ChoiceDropdown
+                key="warmth"
                 label="Warmth · optional, only when known"
                 values={['Light', 'Warm']}
                 selected={form.warmth || ''}
                 onSelect={(value) => updateForm('warmth', form.warmth === value ? '' : value)}
               />
-              <ChoiceRow
+              <ChoiceDropdown
+                key="coverage"
                 label="Coverage · optional, only when known"
                 values={['Minimal', 'Moderate', 'More']}
                 selected={form.coverage || ''}
@@ -916,9 +927,9 @@ export default function WardrobeScreen({
                     ...WARDROBE_CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value] })),
                   ]}
                   selected={category}
-                  expanded={openFilter === 'category'}
-                  onToggle={() => setOpenFilter((current) => current === 'category' ? '' : 'category')}
-                  onSelect={(value) => { setCategory(value); setOpenFilter(''); }}
+                  expanded={openFilters.category}
+                  onToggle={() => setOpenFilters((current) => ({ ...current, category: !current.category }))}
+                  onSelect={setCategory}
                 />
               {mode === 'personal' ? (
                 <>
@@ -930,9 +941,9 @@ export default function WardrobeScreen({
                       { value: false, label: 'Unavailable' },
                     ]}
                     selected={availabilityFilter}
-                    expanded={openFilter === 'availability'}
-                    onToggle={() => setOpenFilter((current) => current === 'availability' ? '' : 'availability')}
-                    onSelect={(value) => { setAvailabilityFilter(value); setOpenFilter(''); }}
+                    expanded={openFilters.availability}
+                    onToggle={() => setOpenFilters((current) => ({ ...current, availability: !current.availability }))}
+                    onSelect={setAvailabilityFilter}
                   />
                   {dynamicColors.length ? (
                     <FilterDropdown
@@ -942,9 +953,9 @@ export default function WardrobeScreen({
                         ...dynamicColors.map((value) => ({ value, label: value })),
                       ]}
                       selected={colorFilter}
-                      expanded={openFilter === 'color'}
-                      onToggle={() => setOpenFilter((current) => current === 'color' ? '' : 'color')}
-                      onSelect={(value) => { setColorFilter(value); setOpenFilter(''); }}
+                      expanded={openFilters.color}
+                      onToggle={() => setOpenFilters((current) => ({ ...current, color: !current.color }))}
+                      onSelect={setColorFilter}
                     />
                   ) : null}
                   {dynamicFits.length ? (
@@ -955,9 +966,9 @@ export default function WardrobeScreen({
                         ...dynamicFits.map((value) => ({ value, label: value })),
                       ]}
                       selected={fitFilter}
-                      expanded={openFilter === 'fit'}
-                      onToggle={() => setOpenFilter((current) => current === 'fit' ? '' : 'fit')}
-                      onSelect={(value) => { setFitFilter(value); setOpenFilter(''); }}
+                      expanded={openFilters.fit}
+                      onToggle={() => setOpenFilters((current) => ({ ...current, fit: !current.fit }))}
+                      onSelect={setFitFilter}
                     />
                   ) : null}
                   {dynamicTypes.length ? (
@@ -971,9 +982,9 @@ export default function WardrobeScreen({
                         })),
                       ]}
                       selected={typeFilter}
-                      expanded={openFilter === 'type'}
-                      onToggle={() => setOpenFilter((current) => current === 'type' ? '' : 'type')}
-                      onSelect={(value) => { setTypeFilter(value); setOpenFilter(''); }}
+                      expanded={openFilters.type}
+                      onToggle={() => setOpenFilters((current) => ({ ...current, type: !current.type }))}
+                      onSelect={setTypeFilter}
                     />
                   ) : null}
                 </>
@@ -1063,19 +1074,14 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 46, flex: 1, paddingHorizontal: 13, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white, color: COLORS.ink, fontSize: 12 },
   filterDropdowns: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   filterDropdownGroup: { flexBasis: '47%', flexGrow: 1, minWidth: 125 },
+  formDropdownGroup: { width: '100%', marginBottom: 12 },
   filterDropdownLabel: { marginBottom: 5, color: COLORS.ink, fontSize: 11, fontWeight: '700' },
-  filterDropdownTrigger: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 11, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white },
+  filterDropdownTrigger: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 11, paddingRight: 4, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white },
   filterDropdownValue: { flex: 1, color: COLORS.ink, fontSize: 11, fontWeight: '600' },
   filterDropdownMenu: { maxHeight: 196, marginTop: 4, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white },
   filterDropdownOption: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 11, borderBottomWidth: 1, borderBottomColor: COLORS.line },
   filterDropdownOptionText: { flex: 1, color: COLORS.ink, fontSize: 11 },
-  formGroup: { marginBottom: 12 },
   formLabel: { marginBottom: 6, color: COLORS.ink, fontSize: 11, fontWeight: '800' },
-  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  choiceChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderColor: COLORS.line, borderRadius: 20, backgroundColor: COLORS.white },
-  choiceChipSelected: { borderColor: COLORS.green, backgroundColor: '#E7EEE4' },
-  choiceChipText: { color: COLORS.ink, fontSize: 10, fontWeight: '600' },
-  choiceChipTextSelected: { color: COLORS.green, fontWeight: '800' },
   sortRow: { minHeight: 41, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   resultCount: { color: COLORS.muted, fontSize: 11, fontWeight: '700' },
   sortButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 7 },

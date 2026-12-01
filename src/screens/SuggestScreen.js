@@ -152,8 +152,9 @@ export default function SuggestScreen({
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nav}>
             <View style={[styles.navItem, styles.navActive]}><Text style={styles.navActiveText}>Outfits</Text></View>
             <NavButton label="Wardrobe" onPress={onOpenWardrobe} disabled={!wardrobeReady} />
-            <NavButton label="Avatar" onPress={() => router.push('/try-on')} />
+            <NavButton label="Try-on" onPress={() => router.push('/try-on')} />
             <NavButton label={`Saved & travel${savedCount ? ` · ${savedCount}` : ''}`} onPress={openTools} />
+            <NavButton label="3D avatar" onPress={() => router.push('/demo-avatar')} />
           </ScrollView>
           <View style={[styles.introRow, width >= 900 && styles.introRowWide]}>
           <View style={styles.hero}>

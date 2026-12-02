@@ -6,6 +6,10 @@ test('editorial homepage, filtering, saving and integrated routes', async ({ pag
  const errors = []; page.on('pageerror', (error) => errors.push(error.message));
  await page.goto('/');
  await expect(page.getByRole('heading', { name: 'Good outfits. Less effort.' })).toBeVisible();
+ await page.getByRole('button', { name: 'Use my closet', exact: true }).click();
+ await expect(page.getByText('Showing your closet', { exact: true })).toBeVisible();
+ await page.getByRole('button', { name: 'Try the demo closet', exact: true }).click();
+ await expect(page.getByText('Showing the demo closet', { exact: true })).toBeVisible();
  await page.screenshot({ path: `test-results/homepage-${test.info().project.name}.png`, fullPage: true });
  for (const name of ['Work', 'Date Night', 'Casual', 'Formal', 'Gym', 'Concert', 'Travel', 'Sleepwear']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
  await page.getByRole('button', { name: 'Casual', exact: true }).click();

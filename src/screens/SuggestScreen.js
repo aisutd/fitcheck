@@ -43,6 +43,7 @@ export default function SuggestScreen({
   avatarError = '',
   onOpenQuiz = () => {},
   onOpenWardrobe = () => {},
+  onChangeWardrobeMode,
   onRetryStorage = () => {},
 }) {
   const { width, fontScale } = useWindowDimensions();
@@ -175,7 +176,7 @@ export default function SuggestScreen({
         <View style={styles.content}>
           <View style={styles.header}>
             <Text style={styles.wordmark}>fitcheck<Text style={styles.wordmarkDot}>.</Text></Text>
-            <View style={styles.modeBadge}><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.textButton}><Text style={styles.link}>Search</Text></Pressable><View style={styles.modeDot} /><Text style={styles.modeText}>{wardrobeMode === 'demo' ? 'Demo closet' : 'Your closet'}</Text></View>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.textButton}><Text style={styles.link}>Search</Text></Pressable>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nav}>
             <View style={[styles.navItem, styles.navActive]}><Text style={styles.navActiveText}>Outfits</Text></View>
@@ -184,6 +185,18 @@ export default function SuggestScreen({
             <NavButton label="Avatar" onPress={() => router.push('/avatar')} />
             <NavButton label={`Saved & travel${savedCount ? ` · ${savedCount}` : ''}`} onPress={openTools} />
           </ScrollView>
+          {wardrobeReady && onChangeWardrobeMode ? (
+            <View style={styles.closetModeRow}>
+              <Text style={styles.body}>{wardrobeMode === 'demo' ? 'Showing the demo closet' : 'Showing your closet'}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => onChangeWardrobeMode(wardrobeMode === 'demo' ? 'personal' : 'demo').catch(() => {})}
+                style={styles.textButton}
+              >
+                <Text style={styles.link}>{wardrobeMode === 'demo' ? 'Use my closet' : 'Try the demo closet'}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={[styles.introRow, width >= 900 && styles.introRowWide]}>
           <View style={styles.hero}>
             <Text style={styles.eyebrow}>YOUR CLOSET. NEW POSSIBILITIES.</Text>
@@ -312,9 +325,7 @@ const styles = StyleSheet.create({
   header: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   wordmark: { color: ink, fontSize: 34, fontWeight: '700', letterSpacing: -2 },
   wordmarkDot: { color: '#7040B8' },
-  modeBadge: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  modeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#7040B8' },
-  modeText: { color: '#5D675E', fontSize: 12 },
+  closetModeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   nav: { gap: 16, borderBottomWidth: 1, borderColor: '#DCDDD4', minWidth: '100%' },
   navItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 2, borderBottomWidth: 2, borderColor: 'transparent' },
   navActive: { borderColor: ink },

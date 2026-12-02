@@ -20,6 +20,7 @@ import {
 import { DEFAULT_AVATAR_CUSTOMIZATION } from './src/features/avatar/avatarModel';
 import {
   createEmptyWardrobeState,
+  setWardrobeMode,
 } from './src/features/wardrobe/wardrobeModel';
 import {
   loadWardrobeState,
@@ -277,6 +278,7 @@ export default function App({ activeScreen = 'suggest' }) {
       wardrobeState={wardrobeState}
       onOpenQuiz={openQuiz}
       onOpenWardrobe={openWardrobe}
+      onChangeWardrobeMode={(mode) => persistWardrobe((current) => setWardrobeMode(current, mode))}
       avatarError={avatarError}
       onOpenAvatarStudio={() => {
         if (avatarReady) setScreen('avatar');

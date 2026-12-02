@@ -1,0 +1,7 @@
+{
+  "code": "choose-a-short-code",
+  "secret": "64 random hex characters",
+  "hostKey": "64 random hex characters, also stored as HOST_KEY in the Pages project",
+  "apiKey": "fc_ plus a long random string, for the model API",
+  "open": true
+}

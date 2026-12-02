@@ -1,0 +1,331 @@
+{
+ "temperatures": {
+  "category": 0.8499999999999999,
+  "color": 0.9499999999999998,
+  "material": 0.9499999999999998,
+  "pattern": 0.8999999999999999,
+  "item": 0.8999999999999999
+ },
+ "calibration_error": {
+  "category": 0.00646494865644044,
+  "color": 0.013823501294480768,
+  "material": 0.02854417294909336,
+  "pattern": 0.016998071510970044,
+  "item": 0.025445372382940066
+ },
+ "per_label": {
+  "category": {
+   "Bottoms": {
+    "photos": 1456,
+    "accuracy": 0.9855769230769231
+   },
+   "Dresses": {
+    "photos": 522,
+    "accuracy": 0.8716475095785441
+   },
+   "Outerwear": {
+    "photos": 598,
+    "accuracy": 0.8478260869565217
+   },
+   "Tops": {
+    "photos": 3738,
+    "accuracy": 0.9561262707330123
+   }
+  },
+  "color": {
+   "Beige": {
+    "photos": 232,
+    "accuracy": 0.8103448275862069
+   },
+   "Black": {
+    "photos": 888,
+    "accuracy": 0.9650900900900901
+   },
+   "Blue": {
+    "photos": 716,
+    "accuracy": 0.9622905027932961
+   },
+   "Brown": {
+    "photos": 128,
+    "accuracy": 0.7109375
+   },
+   "Gray": {
+    "photos": 344,
+    "accuracy": 0.875
+   },
+   "Green": {
+    "photos": 240,
+    "accuracy": 0.9
+   },
+   "Orange": {
+    "photos": 52,
+    "accuracy": 0.4230769230769231
+   },
+   "Pink": {
+    "photos": 314,
+    "accuracy": 0.8598726114649682
+   },
+   "Purple": {
+    "photos": 96,
+    "accuracy": 0.78125
+   },
+   "Red": {
+    "photos": 126,
+    "accuracy": 0.8412698412698413
+   },
+   "White": {
+    "photos": 466,
+    "accuracy": 0.9377682403433476
+   },
+   "Yellow": {
+    "photos": 66,
+    "accuracy": 0.8333333333333334
+   }
+  },
+  "material": {
+   "Cotton": {
+    "photos": 2482,
+    "accuracy": 0.8517324738114423
+   },
+   "Denim": {
+    "photos": 198,
+    "accuracy": 0.8939393939393939
+   },
+   "Silk": {
+    "photos": 30,
+    "accuracy": 0.0
+   },
+   "Synthetic": {
+    "photos": 1440,
+    "accuracy": 0.7409722222222223
+   },
+   "Viscose": {
+    "photos": 704,
+    "accuracy": 0.5724431818181818
+   },
+   "Wool": {
+    "photos": 40,
+    "accuracy": 0.2
+   }
+  },
+  "pattern": {
+   "Embroidered": {
+    "photos": 56,
+    "accuracy": 0.14285714285714285
+   },
+   "Floral": {
+    "photos": 438,
+    "accuracy": 0.8310502283105022
+   },
+   "Graphic": {
+    "photos": 212,
+    "accuracy": 0.5377358490566038
+   },
+   "Lace": {
+    "photos": 128,
+    "accuracy": 0.5703125
+   },
+   "Patterned": {
+    "photos": 302,
+    "accuracy": 0.6357615894039735
+   },
+   "Plaid": {
+    "photos": 148,
+    "accuracy": 0.8445945945945946
+   },
+   "Polka Dot": {
+    "photos": 106,
+    "accuracy": 0.7358490566037735
+   },
+   "Solid": {
+    "photos": 3180,
+    "accuracy": 0.9468553459119496
+   },
+   "Striped": {
+    "photos": 458,
+    "accuracy": 0.8253275109170306
+   }
+  },
+  "item": {
+   "blouse": {
+    "photos": 314,
+    "accuracy": 0.7006369426751592
+   },
+   "coat": {
+    "photos": 36,
+    "accuracy": 0.4166666666666667
+   },
+   "dress": {
+    "photos": 522,
+    "accuracy": 0.9157088122605364
+   },
+   "hoodie": {
+    "photos": 170,
+    "accuracy": 0.9352941176470588
+   },
+   "jacket": {
+    "photos": 330,
+    "accuracy": 0.7575757575757576
+   },
+   "jeans": {
+    "photos": 272,
+    "accuracy": 0.9117647058823529
+   },
+   "pants": {
+    "photos": 640,
+    "accuracy": 0.8734375
+   },
+   "shirt": {
+    "photos": 404,
+    "accuracy": 0.7722772277227723
+   },
+   "shorts": {
+    "photos": 196,
+    "accuracy": 0.9387755102040817
+   },
+   "skirt": {
+    "photos": 206,
+    "accuracy": 0.9077669902912622
+   },
+   "sweater": {
+    "photos": 876,
+    "accuracy": 0.8504566210045662
+   },
+   "t-shirt": {
+    "photos": 850,
+    "accuracy": 0.8976470588235295
+   }
+  }
+ },
+ "new model": {
+  "category": 0.9456762749445676,
+  "color": 0.9015812431842967,
+  "material": 0.7701266857376379,
+  "pattern": 0.8637629276054097,
+  "item": 0.8554817275747508,
+  "overall": 0.8702867828679779,
+  "wearer": {
+   "Women": {
+    "category": 0.9380403458213257,
+    "color": 0.8960843373493976,
+    "material": 0.7174050632911393,
+    "pattern": 0.8684741851745025,
+    "item": 0.8294270833333334,
+    "photos": 4280,
+    "overall": 0.8550009829090912
+   },
+   "Men": {
+    "category": 0.9848130841121495,
+    "color": 0.8900862068965517,
+    "material": 0.8503184713375797,
+    "pattern": 0.8883994126284875,
+    "item": 0.9304123711340206,
+    "photos": 868,
+    "overall": 0.9034042937436921
+   },
+   "Children": {
+    "category": 0.9485981308411215,
+    "color": 0.9413145539906104,
+    "material": 0.8820346320346321,
+    "pattern": 0.8272980501392758,
+    "item": 0.8798449612403101,
+    "photos": 1092,
+    "overall": 0.89981134175141
+   },
+   "Unisex": {
+    "category": 0.9241071428571429,
+    "color": 0.9262295081967213,
+    "material": 0.8406593406593407,
+    "pattern": 0.8209876543209876,
+    "item": 0.8711340206185567,
+    "photos": 230,
+    "overall": 0.8779959115085482
+   }
+  },
+  "wearer_gap": {
+   "category": 0.046772738290823845,
+   "color": 0.05122834709405866,
+   "material": 0.16462956874349277,
+   "pattern": 0.06110136248921172,
+   "overall": 0.04840331083460092
+  },
+  "overall_95_range": [
+   0.864156161146121,
+   0.8767754966193674
+  ],
+  "front photos only": 0.8650652118204463
+ },
+ "most common label": {
+  "category": 0.5920177383592018,
+  "color": 0.2420937840785169,
+  "material": 0.5071516142214957,
+  "pattern": 0.6324582338902148,
+  "item": 0.1818936877076412,
+  "overall": 0.4934303426373573,
+  "wearer": {
+   "Women": {
+    "category": 0.6051873198847262,
+    "color": 0.25978915662650603,
+    "material": 0.3949367088607595,
+    "pattern": 0.6478223247764638,
+    "item": 0.19791666666666666,
+    "photos": 4280,
+    "overall": 0.47693387753711386
+   },
+   "Men": {
+    "category": 0.6425233644859814,
+    "color": 0.16810344827586207,
+    "material": 0.678343949044586,
+    "pattern": 0.6372980910425844,
+    "item": 0.13917525773195877,
+    "photos": 868,
+    "overall": 0.5315672132122534
+   },
+   "Children": {
+    "category": 0.5102803738317757,
+    "color": 0.20657276995305165,
+    "material": 0.7575757575757576,
+    "pattern": 0.532033426183844,
+    "item": 0.16795865633074936,
+    "photos": 1092,
+    "overall": 0.5016155818861072
+   },
+   "Unisex": {
+    "category": 0.5446428571428571,
+    "color": 0.26229508196721313,
+    "material": 0.5934065934065934,
+    "pattern": 0.7283950617283951,
+    "item": 0.15463917525773196,
+    "photos": 230,
+    "overall": 0.5321848985612647
+   }
+  },
+  "wearer_gap": {
+   "category": 0.13224299065420564,
+   "color": 0.09168570835064396,
+   "material": 0.3626390487149981,
+   "pattern": 0.11578889859261987,
+   "overall": 0.05463333567513956
+  },
+  "overall_95_range": [
+   0.48560160323995927,
+   0.503157283098809
+  ]
+ },
+ "Ashish's original model (only labels it can answer)": {
+  "category": 0.37834499794153975,
+  "category_new_model_same_photos": 0.9337175792507204,
+  "category_photos": 4858,
+  "color": 0.285039941902687,
+  "color_new_model_same_photos": 0.9230210602759622,
+  "color_photos": 2754,
+  "material": 0.45157335512872904,
+  "material_new_model_same_photos": 0.7701266857376379,
+  "material_photos": 4894,
+  "pattern": 0.20033482142857142,
+  "pattern_new_model_same_photos": 0.7388392857142857,
+  "pattern_photos": 1792,
+  "overall": 0.3288232791003818,
+  "overall_new_model_same_photos": 0.8414261527446516
+ }
+}

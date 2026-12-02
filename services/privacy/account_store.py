@@ -74,6 +74,9 @@ class AccountStore:
         return True
 
     def delete_all(self, user_id: str) -> bool:
+        # "Delete everything" must still finish for a sign-in that never had an account folder.
+        if not USER_ID.match(user_id or ''):
+            return False
         folder = self.folder(user_id)
         if not folder.exists():
             return False

@@ -40,6 +40,7 @@ FP16 = HERE / 'weights-fp16'
 SPARE_GPU_BYTES = int(float(os.environ.get('TRYON_SPARE_GB', '3')) * 1e9)
 GPU = torch.device('cuda:0')
 TYPES = {'F16': torch.float16, 'I64': torch.int64}
+AREAS = ('upper_body', 'lower_body', 'dresses')   # the three masks IDM-VTON's mask code knows
 
 
 class Weights:
@@ -198,8 +199,14 @@ class LocalTryOn:
                             ('text_encoder', self.text_encoder), ('text_encoder_2', self.text_encoder_2), ('vae', self.vae)):
             self.weights[name].free(model)
 
-    def body(self, human):
-        """Clothing mask and body map, as in the original script."""
+    def body(self, human, area='upper_body'):
+        """Clothing mask and body map, as in the original script.
+
+        area is the part of the person that gets replaced: 'upper_body' (tops, jackets),
+        'lower_body' (pants, skirts, shorts) or 'dresses' (dresses and jumpsuits, top to knee or below).
+        """
+        if area not in AREAS:
+            raise ValueError(f'Unknown body area {area!r}.')
         from detectron2.data.detection_utils import _apply_exif_orientation, convert_PIL_to_numpy
         from gradio_demo import apply_net
         from gradio_demo.utils_mask import get_mask_location
@@ -217,7 +224,7 @@ class LocalTryOn:
         finally:
             detector.to('cpu')
         parsed, _ = self.parsing(small)
-        mask, _ = get_mask_location('hd', 'upper_body', parsed, keypoints)
+        mask, _ = get_mask_location('hd', area, parsed, keypoints)
         args = apply_net.create_argument_parser().parse_args((
             'show', './configs/densepose_rcnn_R_50_FPN_s1x.yaml', './ckpt/densepose/model_final_162be9.pkl',
             'dp_segm', '-v', '--opts', 'MODEL.DEVICE', 'cuda'))
@@ -226,20 +233,21 @@ class LocalTryOn:
         torch.cuda.empty_cache()
         return mask.resize((768, 1024)), Image.fromarray(pose[:, :, ::-1]).resize((768, 1024))
 
-    def __call__(self, person, garment, description, steps=30, seed=42):
+    def __call__(self, person, garment, description, steps=30, seed=42, area='upper_body'):
         with self.lock:
             try:
-                return self._run(person, garment, description, steps, seed)
+                return self._run(person, garment, description, steps, seed, area)
             finally:
                 self.release()
 
     @torch.inference_mode()
-    def _run(self, person, garment, description, steps, seed):
+    def _run(self, person, garment, description, steps, seed, area):
         began = clock = time.time()
         torch.cuda.reset_peak_memory_stats()
         read = lambda value: ImageOps.exif_transpose(Image.open(value)).convert('RGB').resize((768, 1024))
         human, cloth = read(person), read(garment)
-        mask, pose = self.body(human)
+        mask, pose = self.body(human, area)
+        print(f'[try-on] area: {area}', flush=True)
         self.note('body and mask', clock)
 
         clock = time.time()
@@ -308,6 +316,7 @@ if __name__ == '__main__':
     p.add_argument('--person', required=True); p.add_argument('--garment', required=True)
     p.add_argument('--description', default='a shirt'); p.add_argument('--output', required=True)
     p.add_argument('--steps', type=int, default=30); p.add_argument('--seed', type=int, default=42)
+    p.add_argument('--area', default='upper_body', choices=AREAS)
     a = p.parse_args()
-    LocalTryOn()(a.person, a.garment, a.description, a.steps, a.seed).save(a.output)
+    LocalTryOn()(a.person, a.garment, a.description, a.steps, a.seed, a.area).save(a.output)
     print('saved', a.output)

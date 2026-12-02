@@ -72,3 +72,11 @@ def test_category_forwarding_requires_model_support():
     assert b'name="category"' not in received[0]
     assert b'name="category"' in received[1] and b'\r\n\r\nshoes\r\n' in received[1]
     assert b'\r\n\r\nunknown\r\n' in received[2]
+
+
+def test_model_refusal_reason_reaches_the_app():
+    original_client = httpx.AsyncClient
+    reply = lambda request: httpx.Response(400, json={'detail': 'Shoes and accessories aren’t supported yet.'})
+    with patch.object(route, 'MODEL_API_URL', 'https://model.example'), patch.object(route, 'MODEL_API_KEY', 'fixture'), patch.object(route, 'MODEL_API_SUPPORTS_CATEGORY', True), patch.object(route.httpx, 'AsyncClient', side_effect=lambda **kwargs: original_client(transport=httpx.MockTransport(reply), **kwargs)):
+        response = client.post('/tryon', files=files(), data={'category': 'shoes'})
+    assert response.status_code == 400 and 'Shoes' in response.json()['detail']

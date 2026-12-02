@@ -14,7 +14,7 @@ router = APIRouter()
 
 MODEL_API_URL = os.getenv("MODEL_API_URL")
 MODEL_API_KEY = os.getenv("MODEL_API_KEY")
-# Enable only when the GPU server explicitly accepts this category field.
+# Enable only when the GPU server explicitly accepts this category field (Anna, 2026-12-02).
 MODEL_API_SUPPORTS_CATEGORY = os.getenv('MODEL_API_SUPPORTS_CATEGORY', 'false').lower() == 'true'
 
 
@@ -69,6 +69,14 @@ async def generate_tryon(
         raise HTTPException(504, "Model inference timed out")
 
     except httpx.HTTPStatusError as exc:
+        # The model's own reason for a bad photo or an unsupported piece (shoes) reaches the app.
+        if exc.response.status_code in (400, 422):
+            try:
+                reason = exc.response.json().get('detail')
+            except ValueError:
+                reason = None
+            if isinstance(reason, str):
+                raise HTTPException(exc.response.status_code, reason)
         raise HTTPException(
             502,
             f"Model API returned status {exc.response.status_code}",

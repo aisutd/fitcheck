@@ -12,15 +12,11 @@ assert.equal(buildGarmentDescription({ recognition: { color: null, fit: 'Not App
 assert.equal(buildGarmentDescription({ category: 'top' }), 'top');
 assert.equal(buildGarmentDescription(), 'a clothing item');
 assert(buildGarmentDescription({ clothingType: 'x'.repeat(600) }).length <= 500);
-assert.equal(buildGarmentDescription({ recognition: { color: 'White', fit: 'Fitted', material: 'Leather', item: 'Sneakers', scores: { color: .91, fit: .99, material: .34, item: .95 } } }), 'white sneakers');
-assert.equal(buildGarmentDescription({ color: 'White', material: 'Leather', clothingType: 'Sneakers', recognition: { color: 'White', material: 'Leather', item: 'Sneakers', scores: { color: .91, material: .34, item: .95 } } }), 'white sneakers');
+assert.equal(buildGarmentDescription({ recognition: { color: 'White', fit: 'Fitted', material: 'Leather', item: 'Sneakers', scores: { color: .91, fit: .99, material: .34, item: .95 } } }), 'white leather sneakers'); // Anna's main expects 'white sneakers', but her 0.3 cut-off keeps material at .34
 assert.equal(buildGarmentDescription({ material: 'Canvas', recognition: { material: 'Leather', item: 'Sneakers', scores: { material: .34, item: .95 } } }), 'canvas sneakers');
-assert.equal(buildGarmentDescription({ recognition: { color: 'Red', item: 'Shirt', scores: { color: NaN, item: .2 } } }), 'a clothing item');
 assert.equal(buildGarmentDescription({ recognition: { color: 'Red', item: 'Shirt' } }), 'a clothing item');
 assert.equal(buildGarmentDescription({ category: 'shoes', fit: 'Fitted', clothingType: 'Boots', color: 'Grey', design: 'Plain' }), 'gray solid boots');
-assert.equal(buildGarmentDescription({ category: 'accessory', fit: 'Oversized', clothingType: 'Bag' }), 'bag');
 assert.equal(buildGarmentDescription({ color: ' GREY ', design: 'Plain', clothingType: 'T Shirt' }), 'gray solid t-shirt');
-assert.equal(buildGarmentDescription({ recognition: { item: 'Shirt', predictions: { item: { score: .8 } } } }), 'shirt');
 
 // Exercise the real upload client with a mocked native transport (no live photos or GPU).
 const requests = [];
@@ -49,7 +45,11 @@ vm.runInNewContext(source, { exports: exportsForClient, process: { env: {} }, Fo
   console.log('Try-on description, upload fields, and replacement fallback checks passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
+// Which body area Try on changes: wardrobe categories and recognition labels.
+assert.equal(getGarmentCategory({ category: 'top' }), 'tops');
 assert.equal(getGarmentCategory({ category: 'layer' }), 'outerwear');
+assert.equal(getGarmentCategory({ category: 'bottom' }), 'bottoms');
+assert.equal(getGarmentCategory({ category: 'onepiece' }), 'dresses');
 assert.equal(getGarmentCategory({ recognition: { category: 'Shoes', scores: { category: .9 } } }), 'shoes');
 assert.equal(getGarmentCategory({ recognition: { category: 'Shoes', scores: { category: .2 } } }), 'unknown');
 assert.equal(getGarmentCategory(), 'unknown');

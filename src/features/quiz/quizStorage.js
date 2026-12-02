@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { notifyLocalChange } from '../account/localChanges';
 import {
   validateDraft,
   validateProfile,
@@ -10,7 +11,7 @@ const PROFILE_KEY = '@fitcheck/style-profile-v1';
 let writeQueue = Promise.resolve();
 
 function enqueueWrite(operation) {
-  const result = writeQueue.then(operation);
+  const result = writeQueue.then(operation).then(notifyLocalChange);
   writeQueue = result.catch(() => {});
   return result;
 }
@@ -60,6 +61,10 @@ export function saveStyleProfile(profile) {
     return Promise.reject(new Error('The style profile is incomplete or invalid and was not saved.'));
   }
   return enqueueWrite(() => AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(profile)));
+}
+
+export function removeStyleProfile() {
+  return enqueueWrite(() => AsyncStorage.removeItem(PROFILE_KEY));
 }
 
 export function removeQuizDraft() {

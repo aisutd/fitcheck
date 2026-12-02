@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import styles from './styles';
 import { useItemList } from './useItemList';
 import TabScreen from './TabScreen';
+import { PageHeader } from '../../components/BackLink';
 export default function App({ embedded = false }) {
     // Keep closet data available for duplicate checks and wishlist transfers.
     const { wardrobeState, persistWardrobe, wardrobeError } = useFitCheck();
@@ -35,7 +36,7 @@ export default function App({ embedded = false }) {
         <StatusBar barStyle="dark-content" />{wardrobeError ? <Text accessibilityRole="alert" style={{ padding: 18, color: '#8A392C' }}>{wardrobeError}</Text> : null}
         {!embedded ? (
             <>
-                <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={{ padding: 18 }}><Text style={{ color: '#243528', fontWeight: '700' }}>← Back</Text></TouchableOpacity>
+                <View style={{ paddingHorizontal: 18 }}><PageHeader onBack={() => router.canGoBack() ? router.back() : router.replace('/')} /></View>
                 <Text style={{ paddingHorizontal: 18, color: '#61675F' }}>Clothes you’d like to own. After you move one to your closet, pick an occasion for it so it shows up in outfits.</Text>
             </>
         ) : null}

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   createBlankAnswers,
   hasAnyAnswer,
+  sameAnswers,
   QUIZ_SCHEMA_VERSION,
 } from './src/features/quiz/quizModel';
 import {
@@ -16,11 +17,6 @@ import {
   saveStyleProfile,
 } from './src/features/quiz/quizStorage';
 import {
-  loadAvatarCustomization,
-  saveAvatarCustomization,
-} from './src/features/avatar/avatarStorage';
-import { DEFAULT_AVATAR_CUSTOMIZATION } from './src/features/avatar/avatarModel';
-import {
   createEmptyWardrobeState,
   setWardrobeMode,
 } from './src/features/wardrobe/wardrobeModel';
@@ -28,8 +24,10 @@ import {
   loadWardrobeState,
   saveWardrobeState,
 } from './src/features/wardrobe/wardrobeStorage';
+import { accountsAvailable, accountsReady, currentAccount, logOut as endSession, openAccount } from './src/features/account/account';
+import { getPrivacyClient } from './src/features/privacy/lib/supabase';
+import LoginScreen from './src/screens/LoginScreen';
 import KnowYouQuizScreen from './src/screens/KnowYouQuizScreen';
-import AvatarStudioScreen from './src/screens/AvatarStudioScreen';
 import SuggestScreen from './src/screens/SuggestScreen';
 import WardrobeScreen from './src/screens/WardrobeScreen';
 
@@ -53,7 +51,8 @@ const loadingStyles = StyleSheet.create({
 export { useFitCheck };
 
 export function FitCheckProvider({ children }) {
-  const setScreen = (next) => next === 'suggest' ? router.replace('/') : router.push('/' + next);
+  // Going home returns to the home screen already open underneath, instead of stacking a second one.
+const setScreen = (next) => next === 'suggest' ? router.dismissTo('/') : router.push('/' + next);
   const [draft, setDraft] = useState(null);
   const [profile, setProfile] = useState(null);
   const [storageError, setStorageError] = useState('');
@@ -63,16 +62,75 @@ export function FitCheckProvider({ children }) {
   const wardrobeWrites = useRef(Promise.resolve());
   const [wardrobeError, setWardrobeError] = useState('');
   const [wardrobeReady, setWardrobeReady] = useState(false);
-  const [avatarCustomization, setAvatarCustomization] = useState(DEFAULT_AVATAR_CUSTOMIZATION);
-  const [avatarError, setAvatarError] = useState('');
-  const [avatarReady, setAvatarReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // 'off' when accounts aren't set up in this build; otherwise checking → signed-out or ready.
+  const [accountState, setAccountState] = useState(() => accountsAvailable() ? 'checking' : 'off');
+  const [account, setAccount] = useState(null);
+  const [accountNotice, setAccountNotice] = useState('');
+  const [hasSavedPhoto, setHasSavedPhoto] = useState(false);
+  const [welcomeQuiz, setWelcomeQuiz] = useState(false);
+
+  // justLoggedIn: the 10 questions open after logging in or making an account, not on every page load.
+  async function enterAccount(next, justLoggedIn = false) {
+    const result = await openAccount(next);
+    setAccount(next);
+    setHasSavedPhoto(result.hasPhoto);
+    setWelcomeQuiz(result.needsQuiz && justLoggedIn);
+    setAccountNotice('');
+    setLoading(true);
+    setAccountState('ready');
+    setLoadAttempt((attempt) => attempt + 1);
+  }
 
   useEffect(() => {
+    if (!accountsAvailable()) return undefined;
+    let active = true, subscription = null;
+    accountsReady().then((on) => {
+      if (!active) return;
+      // Accounts aren't open in Supabase yet (Confirm email is on): keep everything on this device.
+      if (!on) { setAccountState('off'); return; }
+      // A sign-in that expires or ends in another tab sends the person back to the login screen.
+      subscription = getPrivacyClient().auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT' && active) { setAccount(null); setAccountState('signed-out'); }
+      }).data.subscription;
+      return currentAccount()
+        .then((existing) => existing ? enterAccount(existing) : active && setAccountState('signed-out'))
+        .catch(() => { if (active) { setAccountNotice('We couldn’t open your account. Please log in again.'); setAccountState('signed-out'); } });
+    });
+    return () => { active = false; subscription?.unsubscribe(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function logOut() {
+    try {
+      await endSession();
+    } catch (error) {
+      setAccountNotice(`You were logged out, but something went wrong: ${error.message}`);
+    }
+    setAccount(null);
+    setDraft(null);
+    setProfile(null);
+    const empty = createEmptyWardrobeState();
+    wardrobeRef.current = empty;
+    setWardrobeState(empty);
+    setHasSavedPhoto(false);
+    setWelcomeQuiz(false);
+    setAccountState('signed-out');
+  }
+
+  useEffect(() => {
+    if (accountState !== 'ready' || loading || !storageReady || !welcomeQuiz) return;
+    setWelcomeQuiz(false);
+    openQuiz();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountState, loading, storageReady, welcomeQuiz]);
+
+  useEffect(() => {
+    if (accountState !== 'off' && accountState !== 'ready') return undefined;
     let active = true;
-    Promise.allSettled([loadQuizState(), loadWardrobeState(), loadAvatarCustomization()])
-      .then(([quizResult, wardrobeResult, avatarResult]) => {
+    Promise.allSettled([loadQuizState(), loadWardrobeState()])
+      .then(([quizResult, wardrobeResult]) => {
         if (!active) return;
         if (quizResult.status === 'fulfilled') {
           setDraft(quizResult.value.draft);
@@ -92,14 +150,6 @@ export function FitCheckProvider({ children }) {
           setWardrobeError(`Saved wardrobe data could not be loaded: ${wardrobeResult.reason.message}`);
           setWardrobeReady(false);
         }
-        if (avatarResult.status === 'fulfilled') {
-          setAvatarCustomization(avatarResult.value);
-          setAvatarError('');
-          setAvatarReady(true);
-        } else {
-          setAvatarError(`Saved avatar settings could not be loaded: ${avatarResult.reason.message}`);
-          setAvatarReady(false);
-        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -107,7 +157,7 @@ export function FitCheckProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, accountState]);
 
   async function persistDraft(nextDraft) {
     setDraft(nextDraft);
@@ -135,7 +185,9 @@ export function FitCheckProvider({ children }) {
   }
 
   async function exitQuiz(nextDraft) {
-    if (hasAnyAnswer(nextDraft.answers)) {
+    // Nothing changed from the saved profile: there's nothing to continue, so don't keep a draft.
+    const unchanged = profile && sameAnswers(nextDraft.answers, profile.answers);
+    if (hasAnyAnswer(nextDraft.answers) && !unchanged) {
       await persistDraft(nextDraft);
     } else {
       try {
@@ -143,7 +195,7 @@ export function FitCheckProvider({ children }) {
         setDraft(null);
         setStorageError('');
       } catch (error) {
-        setStorageError(`The empty quiz draft could not be cleared: ${error.message}`);
+        setStorageError(`The quiz draft could not be cleared: ${error.message}`);
       }
     }
     setScreen('suggest');
@@ -157,7 +209,7 @@ export function FitCheckProvider({ children }) {
       setProfile(nextProfile);
       if (result.draftCleared) setDraft(null);
       setStorageError(result.warning);
-      setScreen(!profile && avatarReady ? 'avatar' : 'suggest');
+      setScreen('suggest');
     } catch (error) {
       setStorageError(`Your style profile could not be saved: ${error.message}`);
       throw error;
@@ -192,23 +244,14 @@ export function FitCheckProvider({ children }) {
     return operation;
   }
 
-  async function persistAvatarCustomization(nextCustomization) {
-    try {
-      await saveAvatarCustomization(nextCustomization);
-      setAvatarCustomization(nextCustomization);
-      setAvatarError('');
-    } catch (error) {
-      setAvatarError(`Avatar changes could not be saved: ${error.message}`);
-      throw error;
-    }
-  }
-
-  return <FitCheckContext.Provider value={{ setScreen, draft, profile, storageError, storageReady, wardrobeState, wardrobeError, wardrobeReady, avatarCustomization, avatarError, avatarReady, loading, setLoading, setLoadAttempt, openQuiz, persistWardrobe, persistAvatarCustomization, exitQuiz, commitProfile, cancelProfileEdit, persistDraft }}>{children}</FitCheckContext.Provider>;
+  if (accountState === 'checking') return <AppLoadingScreen />;
+  if (accountState === 'signed-out') return <LoginScreen notice={accountNotice} onSignedIn={(next) => enterAccount(next, true)} />;
+  return <FitCheckContext.Provider value={{ setScreen, draft, profile, storageError, storageReady, wardrobeState, wardrobeError, wardrobeReady, loading, setLoading, setLoadAttempt, openQuiz, persistWardrobe, exitQuiz, commitProfile, cancelProfileEdit, persistDraft, account, logOut, hasSavedPhoto, setHasSavedPhoto }}>{children}</FitCheckContext.Provider>;
 }
 
 export default function App({ activeScreen = 'suggest' }) {
   const screen = activeScreen;
-  const { setScreen, draft, profile, storageError, storageReady, wardrobeState, wardrobeError, wardrobeReady, avatarCustomization, avatarError, avatarReady, loading, setLoading, setLoadAttempt, openQuiz, persistWardrobe, persistAvatarCustomization, exitQuiz, commitProfile, cancelProfileEdit, persistDraft } = useFitCheck();
+  const { setScreen, draft, profile, storageError, storageReady, wardrobeState, wardrobeError, wardrobeReady, loading, setLoading, setLoadAttempt, openQuiz, persistWardrobe, exitQuiz, commitProfile, cancelProfileEdit, persistDraft } = useFitCheck();
   if (loading) {
     return <AppLoadingScreen />;
   }
@@ -224,17 +267,6 @@ export default function App({ activeScreen = 'suggest' }) {
     );
   }
 
-  if (screen === 'avatar' && avatarReady) {
-    return (
-      <AvatarStudioScreen
-        customization={avatarCustomization}
-        storageError={avatarError}
-        onCustomizationChange={persistAvatarCustomization}
-        onClose={() => setScreen('suggest')}
-      />
-    );
-  }
-
   if (screen === 'quiz') {
     const initialDraft = draft || {
       schemaVersion: QUIZ_SCHEMA_VERSION,
@@ -244,7 +276,6 @@ export default function App({ activeScreen = 'suggest' }) {
     };
     return (
       <KnowYouQuizScreen
-        avatarCustomization={avatarCustomization}
         initialDraft={initialDraft}
         originalProfile={profile}
         storageError={storageError}
@@ -260,7 +291,7 @@ export default function App({ activeScreen = 'suggest' }) {
     <SuggestScreen
       profile={profile}
       draft={draft}
-      storageError={storageError || wardrobeError || avatarError}
+      storageError={storageError || wardrobeError}
       storageReady={storageReady}
       wardrobeReady={wardrobeReady}
       wardrobeState={wardrobeState}
@@ -268,7 +299,6 @@ export default function App({ activeScreen = 'suggest' }) {
       onOpenWardrobe={() => {
         if (wardrobeReady) setScreen('wardrobe');
       }}
-      avatarError={avatarError}
       onSwitchCloset={(mode) => persistWardrobe((state) => setWardrobeMode(state, mode)).catch(() => {})}
       onRetryStorage={() => {
         setLoading(true);

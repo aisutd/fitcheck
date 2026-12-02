@@ -74,7 +74,7 @@ export function AccuracyInfoButton({ totalPhotos, lowAccuracyThreshold = 75, sty
                 <Text style={styles.kicker}>BEHIND THE SCORE</Text>
                 <Text style={styles.title}>What does the AI score mean?</Text>
                 <Text style={styles.body}>
-                  The headline AI score averages the model’s clothing-recognition confidence across every analyzed photo. Confidence is not the same as measured accuracy.
+                  The big number is how sure FitCheck was, on average, about the clothes in every photo checked. Being sure isn’t the same as being right.
                 </Text>
                 <LinearGradient colors={['rgba(185, 211, 194,0.12)', 'rgba(174, 204, 184,0.14)']} end={{ x: 1, y: 0 }} start={{ x: 0, y: 0 }} style={styles.formula}>
                   <Text style={styles.formulaText}>sum of image scores</Text><Text style={styles.formulaSymbol}>÷</Text>
@@ -82,7 +82,7 @@ export function AccuracyInfoButton({ totalPhotos, lowAccuracyThreshold = 75, sty
                 </LinearGradient>
                 <Text style={styles.body}>
                   {totalPhotos > 0
-                    ? `This score uses ${totalPhotos.toLocaleString()} analyzed photos. Pattern confidence appears immediately; confirmed accuracy still comes from your reviews. Values below ${lowAccuracyThreshold}% glow coral.`
+                    ? `This score uses ${totalPhotos.toLocaleString()} analyzed photos. How sure FitCheck was shows straight away; whether it was right comes from your reviews. Scores below ${lowAccuracyThreshold}% are shown in coral.`
                     : 'No photos have been analyzed. The score appears after the first completed AI analysis and updates with every additional image.'}
                 </Text>
                 <Text style={styles.disclaimer}>AI can make mistakes—review important details before saving.</Text>

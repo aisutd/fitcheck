@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStyleMemory, updateStyleMemory, loadStyleMemory } from '../features/suggest/styleMemoryStore';
 import { weatherLesson, resolveSavedLook } from '../features/suggest/styleMemoryModel';
-import BackLink from '../components/BackLink';
+import { PageHeader } from '../components/BackLink';
 import { OCCASIONS } from '../features/suggest/occasions';
 import { planTravel } from '../features/suggest/travelPlanner';
 import { WARDROBE } from '../features/suggest/outfitRecommendations';
@@ -47,13 +47,13 @@ export default function StyleToolsScreen({ mode, onClose }) {
   const contexts = [...new Set(observations.filter((entry) => entry.weather).map((entry) => `${entry.occasion}|${entry.weather}`))];
   const saved = memory.data.saved.filter((look) => look.mode === mode);
   return <SafeAreaView style={styles.page}><ScrollView contentContainerStyle={styles.content}>
-    <BackLink onPress={onClose} />
+    <PageHeader onBack={onClose} />
     <Text accessibilityRole="header" style={styles.title}>Saved & travel</Text>
-    <Text style={styles.copy}>{mode === 'demo' ? 'From the demo closet. ' : ''}Everything here stays on this device.</Text>
+    <Text style={styles.copy}>{mode === 'demo' ? 'From the sample closet. ' : ''}Everything here stays on this device.</Text>
     <View style={styles.row}>{[['saved', 'Saved looks'], ['travel', 'Packing plan'], ['memory', 'Your feedback']].map(([id, label]) => <Action key={id} label={label} selected={tab === id} onPress={() => setTab(id)} />)}</View>
     {notice || memory.error || contextError ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{[notice, memory.error, contextError].filter(Boolean).join(' · ')}</Text> : null}
     {contextError ? <Action label="Retry wardrobe and profile" onPress={() => { setContext(null); setContextError(''); setContextAttempt((value) => value + 1); }} /> : null}
-    {!memory.ready ? <Action label="Retry style memory" onPress={loadStyleMemory} /> : null}
+    {!memory.ready ? <Action label="Try loading again" onPress={loadStyleMemory} /> : null}
     {tab === 'memory' ? <>
       <View style={styles.card}><Text style={styles.heading}>Let FitCheck learn from your feedback</Text>
         <Text style={styles.copy}>When you say an outfit was too warm or too cold, FitCheck remembers it for that occasion and weather. After three or more answers that mostly agree, it suggests lighter or warmer clothes.</Text>
@@ -86,7 +86,7 @@ export default function StyleToolsScreen({ mode, onClose }) {
     </> : null}
     {tab === 'travel' ? <>
       <Text style={styles.heading}>Pack fewer pieces</Text>
-      <Text style={styles.copy}>Plan up to five days and FitCheck picks outfits that share as many pieces as possible from {mode === 'demo' ? 'the demo closet' : 'your closet'}. You set the weather yourself.</Text>
+      <Text style={styles.copy}>Plan up to five days and FitCheck picks outfits that share as many pieces as possible from {mode === 'demo' ? 'the sample closet' : 'your closet'}. You set the weather yourself.</Text>
       {days.map((day, index) => <View key={index} style={styles.card}><Text style={styles.heading}>Day {index + 1}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}><View style={styles.row}>{OCCASIONS.map((occasion) => <Action key={occasion} label={occasion} selected={day.occasion === occasion} onPress={() => updateDay(index, 'occasion', occasion)} />)}</View></ScrollView>
         <View style={styles.row}>{['', 'cold', 'mild', 'hot', 'rainy'].map((weather) => <Action key={weather} label={weather || 'Weather not set'} selected={day.weather === weather} onPress={() => updateDay(index, 'weather', weather)} />)}</View>

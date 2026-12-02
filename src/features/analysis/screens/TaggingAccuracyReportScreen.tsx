@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import BackLink from '../../../components/BackLink';
+import { PageHeader } from '../../../components/BackLink';
 import { BiasDetectionCard } from '../components/BiasDetectionCard';
 import { RecognitionAudit } from '../components/RecognitionAudit';
 import { MetricRow } from '../components/MetricRow';
@@ -52,7 +52,7 @@ export function TaggingAccuracyReportScreen({ report: baseReport, initialImage }
         label: 'LATEST PHOTO',
         value: confidence === undefined
           ? (latestAnalysis.result.recognition?.pattern ?? 'Unclear')
-          : `${latestAnalysis.result.recognition?.pattern ?? 'Unclear'} · ${confidence}% confidence`,
+          : `${latestAnalysis.result.recognition?.pattern ?? 'Unclear'} · ${confidence}% sure`,
         status: review?.patternVerdict === 'correct'
           ? 'YOU SAID RIGHT'
           : review?.patternVerdict === 'incorrect'
@@ -86,7 +86,7 @@ export function TaggingAccuracyReportScreen({ report: baseReport, initialImage }
       : 'Unclear from this image';
     return {
       label: 'LATEST IMAGE-ONLY BODY-TYPE RESULT',
-      value: assessment ? `${group} · ${assessment.confidence}% confidence` : (review?.bodyTypeGroup ?? 'Unclear from this image'),
+      value: assessment ? `${group} · ${assessment.confidence}% sure` : (review?.bodyTypeGroup ?? 'Unclear from this image'),
       detail: assessment?.explanation,
       status: review?.bodyTypeGroup
         ? 'USER CONFIRMED'
@@ -107,7 +107,7 @@ export function TaggingAccuracyReportScreen({ report: baseReport, initialImage }
       <View style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Animated.View style={{ opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
-            <BackLink />
+            <PageHeader />
             <Text accessibilityRole="header" style={styles.pageTitle}>Fairness check</Text>
             <Text style={styles.pageIntro}>See how well FitCheck recognizes different clothes, then check a photo of your own.</Text>
             <RecognitionAudit />

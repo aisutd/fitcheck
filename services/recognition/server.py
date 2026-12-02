@@ -16,6 +16,10 @@ from remote_images import download_image
 
 app = Flask(__name__)
 CORS(app)
+# Behind a proxy (the Docker web container sends /svc/5050/...), photo links use the address the browser used.
+if os.environ.get('TRUST_PROXY') == '1':
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 STORAGE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'storage')
 os.makedirs(STORAGE_DIR, exist_ok=True)
 
@@ -33,7 +37,7 @@ def upload_photo():
 
     filename = f'{uuid.uuid4().hex}{extension}'
     photo.save(os.path.join(STORAGE_DIR, filename))
-    photo_url = f'{request.host_url.rstrip("/")}/photos/{filename}'
+    photo_url = f'{request.url_root.rstrip("/")}/photos/{filename}'
     return jsonify({'url': photo_url, 'filename': filename}), 201
 
 @app.route('/photos/import', methods=['POST'])
@@ -58,7 +62,7 @@ def import_photo():
         app.logger.exception('URL image imported, but automatic tagging failed')
         tagging_error = 'Image imported, but automatic tagging is unavailable. Fill in the clothing fields manually.'
     return jsonify({
-        'url': f'{request.host_url.rstrip("/")}/photos/{filename}',
+        'url': f'{request.url_root.rstrip("/")}/photos/{filename}',
         'filename': filename, 'tags': tags, 'tagging_error': tagging_error,
     }), 201
 

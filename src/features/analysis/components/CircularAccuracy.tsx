@@ -31,7 +31,7 @@ export function CircularAccuracy({ value }: CircularAccuracyProps) {
 
   return (
     <View
-      accessibilityLabel={hasValue ? `${safeValue}% average recognition confidence` : 'No analyses completed'}
+      accessibilityLabel={hasValue ? `${safeValue}% sure on average` : 'No analyses completed'}
       accessibilityRole="progressbar"
       accessibilityValue={hasValue ? { min: 0, max: 100, now: safeValue } : { text: 'No analyses completed' }}
       style={styles.wrap}
@@ -67,7 +67,7 @@ export function CircularAccuracy({ value }: CircularAccuracyProps) {
               <Text style={styles.value}>{label}</Text>
               <Text style={styles.percent}>%</Text>
             </View>
-            <Text style={styles.status}>average confidence</Text>
+            <Text style={styles.status}>sure on average</Text>
           </>
         ) : (
           <>

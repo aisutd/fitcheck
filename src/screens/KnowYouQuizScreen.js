@@ -1,7 +1,9 @@
 import { SERIF } from '../theme';
-import QuizAvatarPreview from '../features/avatar/QuizAvatarPreview';
+import QuizOutfitPreview from '../features/quiz/QuizOutfitPreview';
+import { Wordmark } from '../components/BackLink';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
+import { accountsAvailable } from '../features/account/account';
 import {
   Pressable,
   ScrollView,
@@ -21,7 +23,7 @@ import {
 } from '../features/quiz/quizModel';
 
 const COLORS = {
-  background: '#F1F4EF',
+  background: '#FAF9F6',
   ink: '#202B27',
   muted: '#6C7771',
   green: '#27483C',
@@ -104,19 +106,20 @@ function QuizOption({ item, selected, selection, onPress, rank }) {
         pressed && styles.optionPressed,
       ]}
     >
-      <View style={[styles.optionVisual, selected && styles.optionVisualSelected]}>
-        {Array.isArray(item.swatches) ? (
+      {/* The box only shows something meaningful: colour swatches, or the order when ranking. Decorative shapes confused people. */}
+      {Array.isArray(item.swatches) ? (
+        <View style={[styles.optionVisual, selected && styles.optionVisualSelected]}>
           <View accessibilityElementsHidden style={styles.swatches}>
             {item.swatches.map((color) => (
               <View key={color} style={[styles.swatch, { backgroundColor: color }]} />
             ))}
           </View>
-        ) : (
-          <Text style={[styles.optionVisualText, selected && styles.optionVisualTextSelected]}>
-            {rank || item.visual}
-          </Text>
-        )}
-      </View>
+        </View>
+      ) : rank ? (
+        <View style={[styles.optionVisual, styles.optionVisualSelected]}>
+          <Text style={[styles.optionVisualText, styles.optionVisualTextSelected]}>{rank}</Text>
+        </View>
+      ) : null}
       <View style={styles.optionCopy}>
         <Text style={[styles.optionTitle, selected && styles.optionTitleSelected]}>
           {item.label}
@@ -131,7 +134,6 @@ function QuizOption({ item, selected, selection, onPress, rank }) {
 }
 
 export default function KnowYouQuizScreen({
-  avatarCustomization,
   initialDraft,
   originalProfile,
   storageError,
@@ -295,13 +297,7 @@ export default function KnowYouQuizScreen({
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
           <View style={styles.topBar}>
-            <View style={styles.brandGroup}>
-              <View style={styles.brandMark}><Text style={styles.brandMarkText}>FC</Text></View>
-              <View>
-                <Text style={styles.brandName}>FITCHECK</Text>
-                <Text style={styles.brandCaption}>KNOW YOU</Text>
-              </View>
-            </View>
+            <Wordmark size={26} />
             <Pressable
               accessibilityRole="button"
               accessibilityHint="Save your progress and return to the outfit screen"
@@ -341,7 +337,7 @@ export default function KnowYouQuizScreen({
               </View>
 
               {['q5', 'q6', 'q7'].includes(question.id) ? (
-                <QuizAvatarPreview key={question.id} answers={answers} questionId={question.id} customization={avatarCustomization} group={question.groups[0]} onChoose={chooseOption} />
+                <QuizOutfitPreview key={question.id} answers={answers} questionId={question.id} group={question.groups[0]} onChoose={chooseOption} />
               ) : null}
 
               {question.groups.map((group, groupIndex) => {
@@ -447,7 +443,7 @@ export default function KnowYouQuizScreen({
                   <Text style={styles.skipQuestionText}>Skip this question</Text>
                 </Pressable>
               ) : null}
-              <Text style={styles.privacyNote}>Your preferences stay on this device.</Text>
+              <Text style={styles.privacyNote}>{accountsAvailable() ? 'Your answers are saved to your account.' : 'Your preferences stay on this device.'}</Text>
             </>
           ) : (
             <View style={styles.review}>
@@ -559,7 +555,7 @@ const styles = StyleSheet.create({
   progressLabel: { marginTop: 8, color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1 },
   hero: { paddingTop: 25, paddingBottom: 21 },
   eyebrow: { color: '#627A68', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { marginTop: 9, color: COLORS.ink, fontFamily: SERIF, fontSize: 32, lineHeight: 38, fontWeight: '600' },
+  title: { marginTop: 9, color: '#203C32', fontFamily: SERIF, fontSize: 34, lineHeight: 40, letterSpacing: -1 },
   subtitle: { marginTop: 9, color: COLORS.muted, fontSize: 14, lineHeight: 21 },
   group: { marginBottom: 21 },
   groupLabel: { marginBottom: 9, color: COLORS.ink, fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },

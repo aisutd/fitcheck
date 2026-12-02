@@ -1,4 +1,5 @@
 import { SERIF } from '../theme';
+import { PageHeader } from '../components/BackLink';
 import Collections from '../features/collections/App';
 import { itemImageSource, resolveImageUri } from '../features/collections/photoSource';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -197,9 +198,7 @@ function WardrobeCard({ item, mode, onEdit, onToggleAvailability, onDelete, phot
       <View style={styles.itemDetails}>
         <View style={styles.itemTitleRow}>
           <Text style={styles.itemName}>{item.name}</Text>
-          <Text style={[styles.availabilityTag, item.available ? styles.availableTag : styles.unavailableTag]}>
-            {item.available ? 'AVAILABLE' : 'UNAVAILABLE'}
-          </Text>
+          {item.available ? null : <Text style={[styles.availabilityTag, styles.unavailableTag]}>UNAVAILABLE</Text>}
         </View>
         <Text style={styles.itemMeta}>
           {[CATEGORY_LABELS[item.category], item.clothingType, item.color, item.fit]
@@ -207,7 +206,7 @@ function WardrobeCard({ item, mode, onEdit, onToggleAvailability, onDelete, phot
             .join(' · ')}
         </Text>
         {item.size ? <Text style={styles.itemMeta}>Size {item.size}{item.sizeSystem ? ` · ${item.sizeSystem}` : ''}</Text> : null}
-        {mode === 'demo' ? <Text style={styles.demoLabel}>DEMO PIECE · {(item.occasions || []).join(', ')}</Text> : null}
+        {mode === 'demo' ? <Text style={styles.demoLabel}>FOR {(item.occasions || []).join(', ').toUpperCase()}</Text> : null}
         {mode === 'personal' && !item.occasions?.length ? <Text style={styles.needsOccasion}>Not in outfits yet: edit it and pick an occasion.</Text> : null}
         <View style={styles.itemActions}>
           <ActionButton
@@ -215,12 +214,11 @@ function WardrobeCard({ item, mode, onEdit, onToggleAvailability, onDelete, phot
             secondary
             onPress={() => onToggleAvailability(!item.available)}
           />
-          {mode === 'demo' && ['top', 'layer'].includes(item.category) ? <ActionButton title="Try on" secondary onPress={() => router.push({ pathname: '/try-on', params: { demo: '1', items: item.id } })} /> : null}
+          {mode === 'demo' && ['top', 'layer', 'bottom', 'onepiece'].includes(item.category) ? <ActionButton title="Try on" secondary onPress={() => router.push({ pathname: '/try-on', params: { demo: '1', items: item.id } })} /> : null}
           {mode === 'personal' ? (
             <>
               <ActionButton title="Edit" secondary onPress={onEdit.open} />
-              {item.photoUri && ['top', 'layer'].includes(item.category) ? <ActionButton title="Try on" secondary onPress={() => router.push({ pathname: '/try-on', params: { items: item.id } })} /> : null}
-              {item.photoUri ? <ActionButton title="Fairness check" secondary onPress={() => router.push({ pathname: '/analysis', params: { items: item.id } })} /> : null}
+              {item.photoUri && ['top', 'layer', 'bottom', 'onepiece'].includes(item.category) ? <ActionButton title="Try on" secondary onPress={() => router.push({ pathname: '/try-on', params: { items: item.id } })} /> : null}
               <ActionButton title="Delete" secondary onPress={onDelete} />
             </>
           ) : null}
@@ -264,6 +262,8 @@ export default function WardrobeScreen({
   const typed = useRef(new Set());
   const [photoError, setPhotoError] = useState('');
   const [cutout, setCutout] = useState({ state: 'none', uri: '', note: '' });
+  const [moreDetails, setMoreDetails] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const cutoutRun = useRef(0);
 
   useEffect(() => {
@@ -602,9 +602,9 @@ export default function WardrobeScreen({
   const wardrobeTabs = (
     <View style={styles.tabRow}>
       {[
-        { id: 'active', label: mode === 'demo' ? 'Demo pieces' : `My Pieces (${wardrobeState.personalItems.length})` },
+        { id: 'active', label: mode === 'demo' ? `Pieces (${demoItems.length})` : `Pieces (${wardrobeState.personalItems.length})` },
         { id: 'collections', label: 'Wishlist' },
-        ...(mode === 'personal' ? [{ id: 'deleted', label: `Recently Deleted (${wardrobeState.recentlyDeleted.length})` }] : []),
+        ...(mode === 'personal' ? [{ id: 'deleted', label: `Recently deleted (${wardrobeState.recentlyDeleted.length})` }] : []),
       ].map((tab) => {
         const selected = tab.id === view || (tab.id === 'active' && view === 'edit');
         return (
@@ -624,18 +624,7 @@ export default function WardrobeScreen({
       {view === 'collections' ? (
         <>
           <View style={styles.content}>
-            <View style={styles.topBar}>
-              <Pressable accessibilityRole="button" onPress={onClose} style={styles.backButton}>
-                <Text style={styles.backText}>← Home</Text>
-              </Pressable>
-              <View style={styles.brandGroup}>
-                <View style={styles.brandMark}><Text style={styles.brandMarkText}>FC</Text></View>
-                <View>
-                  <Text style={styles.brandName}>FITCHECK</Text>
-                  <Text style={styles.brandCaption}>WARDROBE</Text>
-                </View>
-              </View>
-            </View>
+            <PageHeader onBack={onClose} />
             <View style={styles.hero}>
               <Text accessibilityRole="header" style={styles.title}>Wishlist.</Text>
               <Text style={styles.subtitle}>Clothes you’d like to own. When you get one, move it to your closet.</Text>
@@ -646,31 +635,22 @@ export default function WardrobeScreen({
         </>
       ) : <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.content}>
-          <View style={styles.topBar}>
-            <Pressable accessibilityRole="button" onPress={onClose} style={styles.backButton}>
-              <Text style={styles.backText}>← Home</Text>
-            </Pressable>
-            <View style={styles.brandGroup}>
-              <View style={styles.brandMark}><Text style={styles.brandMarkText}>FC</Text></View>
-              <View>
-                <Text style={styles.brandName}>FITCHECK</Text>
-                <Text style={styles.brandCaption}>WARDROBE</Text>
-              </View>
-            </View>
-          </View>
+          <PageHeader onBack={onClose} />
 
           <View style={styles.hero}>
-            <Text style={styles.eyebrow}>{mode === 'demo' ? 'EXPLORE THE SAMPLE CLOSET' : 'YOUR PERSONAL CLOSET'}</Text>
             <Text accessibilityRole="header" style={styles.title}>
               {view === 'deleted' ? 'Recently Deleted.' : view === 'edit' ? (editingItem ? 'Edit a piece.' : 'Add a piece.') : 'Wear what you own.'}
             </Text>
             <Text style={styles.subtitle}>
-              {mode === 'demo'
-                ? 'Demo pieces are examples only. They are kept separate from your personal clothes.'
-                : 'Add the clothes you own. Pick at least one occasion for each piece so FitCheck can use it in outfits.'}
+              {view === 'edit'
+                ? (editingItem ? 'Change anything, then save.' : 'Start with a photo. FitCheck fills in the details, and you check them.')
+                : mode === 'demo'
+                  ? 'Real clothes to try FitCheck with. Your own closet stays separate.'
+                  : 'Add the clothes you own. Pick at least one occasion for each piece so FitCheck can use it in outfits.'}
             </Text>
           </View>
 
+          {view !== 'edit' ? <>
           <View style={styles.modeRow}>
             <Pressable
               accessibilityRole="button"
@@ -678,30 +658,28 @@ export default function WardrobeScreen({
               onPress={() => switchMode('personal')}
               style={[styles.modeChip, mode === 'personal' && styles.modeChipSelected]}
             >
-              <Text style={[styles.modeChipText, mode === 'personal' && styles.modeChipTextSelected]}>Personal</Text>
+              <Text style={[styles.modeChipText, mode === 'personal' && styles.modeChipTextSelected]}>My closet</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityHint="Switches to the separate sample wardrobe"
+              accessibilityHint="Shows the sample clothes instead of yours"
               accessibilityState={{ selected: mode === 'demo' }}
               onPress={() => switchMode('demo')}
               style={[styles.modeChip, mode === 'demo' && styles.modeChipSelected]}
             >
-              <Text style={[styles.modeChipText, mode === 'demo' && styles.modeChipTextSelected]}>Demo Mode</Text>
+              <Text style={[styles.modeChipText, mode === 'demo' && styles.modeChipTextSelected]}>Sample closet</Text>
             </Pressable>
           </View>
 
           {wardrobeTabs}
+          </> : null}
 
           {storageError ? <Text accessibilityRole="alert" style={styles.errorBanner}>{storageError}</Text> : null}
           {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
 
           {view === 'edit' && form ? (
             <View style={styles.form}>
-              <Text style={styles.formIntro}>
-                Start with a photo and FitCheck fills in the details. Check them before saving. Only the name and category are required.
-              </Text>
-              <Text style={styles.formLabel}>Photo of the clothing</Text>
+              <Text accessibilityRole="header" style={styles.formStep}>1 · Photo</Text>
               {photoDraftUri ? (
                 <Image
                   accessibilityLabel="Preview of the clothing photo"
@@ -709,11 +687,7 @@ export default function WardrobeScreen({
                   style={[styles.photoPreview, form.cutoutUri && styles.garmentPreview]}
                   resizeMode="contain"
                 />
-              ) : (
-                <View style={styles.noPhotoPreview}>
-                  <Text style={styles.itemPlaceholderText}>CLOTHING ONLY, NO PEOPLE</Text>
-                </View>
-              )}
+              ) : <Text style={styles.formIntro}>Just the clothes, no people. A plain background works best.</Text>}
               <View style={styles.formActionRow}>
                 <ActionButton title={photoDraftUri ? 'Change photo' : 'Choose photo'} onPress={() => choosePhoto(false)} disabled={busy} />
                 <ActionButton title="Take photo" secondary onPress={() => choosePhoto(true)} disabled={busy} />
@@ -724,16 +698,15 @@ export default function WardrobeScreen({
               {busy ? <Text accessibilityLiveRegion="polite" style={styles.formIntro}>Reading your photo…</Text> : null}
               {!busy && form.recognition ? (
                 <Text accessibilityLiveRegion="polite" style={styles.recognized}>
-                  ✓ FitCheck filled in the details below, including occasions, so this piece can appear in outfits. Anything you chose yourself was kept. Please check them.
+                  ✓ FitCheck filled in the details below from the photo. Check they look right.
                 </Text>
               ) : null}
               {photoDraftUri ? (
                 <View style={styles.formActionRow}>
                   {cutout.state === 'done' ? <ActionButton title={form.cutoutUri ? 'Use full photo' : 'Use garment only'} secondary disabled={busy} onPress={() => setForm((current) => ({ ...current, cutoutUri: current.cutoutUri ? null : cutout.uri }))} />
                     : cutout.state !== 'working' ? <ActionButton title="Remove background" secondary disabled={busy} onPress={() => removeBackground(photoDraftUri)} /> : null}
-                  <ActionButton title="Read photo again" secondary onPress={() => recognizePhoto()} disabled={busy} />
-                  <ActionButton title="Rotate left" secondary onPress={() => rotatePhoto(-90)} disabled={busy} />
-                  <ActionButton title="Rotate right" secondary onPress={() => rotatePhoto(90)} disabled={busy} />
+                  {photoError ? <ActionButton title="Try reading it again" secondary onPress={() => recognizePhoto()} disabled={busy} /> : null}
+                  <ActionButton title="Rotate" secondary onPress={() => rotatePhoto(90)} disabled={busy} />
                   <ActionButton
                     title="Remove photo"
                     secondary
@@ -747,15 +720,19 @@ export default function WardrobeScreen({
                     }}
                   />
                 </View>
-              ) : (
+              ) : linkOpen ? (
                 <>
-                  <Text style={styles.formLabel}>Or paste an image link</Text>
+                  <Text style={styles.formLabel}>Link to a photo</Text>
+                  <Text style={styles.formIntro}>On a shop’s page, press and hold (or right-click) the picture and copy its image address.</Text>
                   <TextInput accessibilityLabel="Direct clothing image URL" value={photoUrl} onChangeText={setPhotoUrl} placeholder="https://…/clothing.jpg" placeholderTextColor="#88928B" style={styles.textInput} />
                   <ActionButton title="Use this link" onPress={importUrl} disabled={busy || !photoUrl.trim()} secondary />
                 </>
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => setLinkOpen(true)} style={styles.linkButton}><Text style={styles.linkButtonText}>Or use a link to a photo from a shop</Text></Pressable>
               )}
               {photoError ? <Text accessibilityRole="alert" style={styles.formError}>{photoError}</Text> : null}
-              <Text style={styles.formLabel}>Item name *</Text>
+              <Text accessibilityRole="header" style={styles.formStep}>2 · Details</Text>
+              <Text style={styles.formLabel}>Name *</Text>
               <TextInput
                 accessibilityLabel="Item name, required"
                 autoCapitalize="words"
@@ -785,6 +762,8 @@ export default function WardrobeScreen({
                 onSelect={(value) => toggleFormList('occasions', value)}
               />
 
+              <ActionButton title={moreDetails ? 'Fewer details −' : 'More details: color, fit, size, weather… +'} secondary onPress={() => setMoreDetails((value) => !value)} />
+              {moreDetails ? <>
               <Text style={styles.formLabel}>Clothing type</Text>
               <TextInput
                 accessibilityLabel="Clothing type, optional"
@@ -819,6 +798,10 @@ export default function WardrobeScreen({
                   onSelect={(value) => updateForm('fit', form.fit === value ? '' : value)}
                 />
               ) : null}
+              <Text style={styles.formLabel}>Material</Text>
+              <TextInput accessibilityLabel="Material, optional" value={form.material || ''} onChangeText={(value) => updateForm('material', value)} placeholder="e.g. Cotton" placeholderTextColor="#88928B" style={styles.textInput} />
+              <Text style={styles.formLabel}>Pattern</Text>
+              <TextInput accessibilityLabel="Pattern, optional" value={form.design || ''} onChangeText={(value) => updateForm('design', value)} placeholder="e.g. Solid, Striped" placeholderTextColor="#88928B" style={styles.textInput} />
               <Text style={styles.formLabel}>
                 {form.category === 'shoes' ? 'Shoe size (optional)' : 'Size (optional)'}
               </Text>
@@ -839,7 +822,7 @@ export default function WardrobeScreen({
                   onSelect={(value) => updateForm('sizeSystem', form.sizeSystem === value ? '' : value)}
                 />
               ) : null}
-              <Text style={styles.formLabel}>Style tags · comma separated</Text>
+              <Text style={styles.formLabel}>Style · separate with commas</Text>
               <TextInput
                 accessibilityLabel="Style tags, optional"
                 onChangeText={(value) => updateForm('styleTags', value.split(',').map((tag) => tag.trim()).filter(Boolean))}
@@ -858,7 +841,7 @@ export default function WardrobeScreen({
               />
               <ChoiceDropdown
                 key="conditions"
-                label="Conditions · only when known"
+                label="Good for this weather"
                 values={WEATHER_TAGS.map((tag) => tag.label)}
                 selected={(form.weatherTags || []).map(
                   (id) => WEATHER_TAGS.find((tag) => tag.id === id)?.label,
@@ -871,19 +854,19 @@ export default function WardrobeScreen({
               />
               <ChoiceDropdown
                 key="warmth"
-                label="Warmth · optional, only when known"
+                label="Warmth"
                 values={['Light', 'Warm']}
                 selected={form.warmth || ''}
                 onSelect={(value) => updateForm('warmth', form.warmth === value ? '' : value)}
               />
               <ChoiceDropdown
                 key="coverage"
-                label="Coverage · optional, only when known"
+                label="Coverage"
                 values={['Minimal', 'Moderate', 'More']}
                 selected={form.coverage || ''}
                 onSelect={(value) => updateForm('coverage', form.coverage === value ? '' : value)}
               />
-              <Text style={styles.formLabel}>Weather notes · only what you know</Text>
+              <Text style={styles.formLabel}>Weather notes</Text>
               <TextInput
                 accessibilityLabel="Weather notes, optional"
                 onChangeText={(value) => updateForm('weatherNotes', value)}
@@ -903,13 +886,8 @@ export default function WardrobeScreen({
                 <View style={[styles.checkbox, form.waterproof && styles.checkboxSelected]}>
                   {form.waterproof ? <Text style={styles.checkboxMark}>✓</Text> : null}
                 </View>
-                <Text style={styles.checkLabel}>Waterproof (only if verified)</Text>
+                <Text style={styles.checkLabel}>Waterproof</Text>
               </Pressable>
-
-              <Text style={styles.formLabel}>Material · a guess from the photo, please check</Text>
-              <TextInput accessibilityLabel="Material, optional" value={form.material || ''} onChangeText={(value) => updateForm('material', value)} style={styles.textInput} />
-              <Text style={styles.formLabel}>Pattern or design</Text>
-              <TextInput accessibilityLabel="Pattern or design, optional" value={form.design || ''} onChangeText={(value) => updateForm('design', value)} style={styles.textInput} />
               <Pressable
                 accessibilityRole="switch"
                 accessibilityLabel="Clothing item availability"
@@ -921,6 +899,7 @@ export default function WardrobeScreen({
                 <Text style={styles.formLabel}>Availability</Text>
                 <Text style={styles.availabilityValue}>{form.available ? 'Available' : 'Unavailable'} · tap to change</Text>
               </Pressable>
+              </> : null}
 
               {formError ? <Text accessibilityRole="alert" style={styles.formError}>{formError}</Text> : null}
               <View style={styles.formActionRow}>
@@ -935,7 +914,6 @@ export default function WardrobeScreen({
                   {busy ? <ActivityIndicator color={COLORS.ink} /> : <Text style={styles.saveButtonText}>Save clothing</Text>}
                 </Pressable>
               </View>
-              <Text style={styles.privacyNote}>Photos here should show clothing only. They are sent to FitCheck’s recognition service to read the details. Try on is separate: it asks for a photo of you when you open it.</Text>
             </View>
           ) : view === 'deleted' ? (
             <View style={styles.list}>
@@ -1081,7 +1059,7 @@ export default function WardrobeScreen({
                 )) : (
                   <View style={styles.emptyState}>
                     <Text style={styles.emptyTitle}>
-                      {mode === 'demo' ? 'No demo pieces match.' : 'A closet, made yours.'}
+                      {mode === 'demo' ? 'Nothing matches.' : 'A closet, made yours.'}
                     </Text>
                     <Text style={styles.emptyText}>
                       {mode === 'demo'
@@ -1123,7 +1101,7 @@ const styles = StyleSheet.create({
   needsOccasion: { marginTop: 5, color: COLORS.error, fontSize: 11, fontWeight: '700' },
   hero: { paddingTop: 23, paddingBottom: 17 },
   eyebrow: { color: '#627A68', fontSize: 9, fontWeight: '800', letterSpacing: 1.4 },
-  title: { marginTop: 8, color: COLORS.ink, fontFamily: SERIF, fontSize: 32, lineHeight: 38, fontWeight: '600' },
+  title: { marginTop: 8, color: '#203C32', fontFamily: SERIF, fontSize: 36, lineHeight: 42, letterSpacing: -1 },
   subtitle: { marginTop: 7, color: COLORS.muted, fontSize: 12, lineHeight: 18 },
   modeRow: { flexDirection: 'row', gap: 8, marginBottom: 15 },
   modeChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderWidth: 1, borderColor: COLORS.line, borderRadius: 20, backgroundColor: COLORS.white },
@@ -1184,6 +1162,9 @@ const styles = StyleSheet.create({
   deletedActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   form: { paddingBottom: 20 },
   formIntro: { marginBottom: 14, color: COLORS.muted, fontSize: 11, lineHeight: 16 },
+  formStep: { marginTop: 8, marginBottom: 12, color: COLORS.ink, fontSize: 13, fontWeight: '800', letterSpacing: 0.4 },
+  linkButton: { minHeight: 44, justifyContent: 'center', marginBottom: 10 },
+  linkButtonText: { color: COLORS.green, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },
   textInput: { minHeight: 46, marginBottom: 13, paddingHorizontal: 12, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, backgroundColor: COLORS.white, color: COLORS.ink, fontSize: 12 },
   checkRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
   checkbox: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.line, borderRadius: 5 },

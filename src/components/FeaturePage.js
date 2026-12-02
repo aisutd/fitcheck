@@ -1,11 +1,11 @@
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SERIF, theme } from '../theme';
-import BackLink from './BackLink';
+import { PageHeader } from './BackLink';
 export default function FeaturePage({ title, children }) {
  return <SafeAreaView style={ui.page}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={ui.content}>
-   <BackLink />
+   <PageHeader />
    <Text accessibilityRole="header" style={ui.title}>{title}</Text>{children}
   </ScrollView>
  </SafeAreaView>;

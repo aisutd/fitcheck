@@ -22,7 +22,7 @@ async function waitInLine(job, signal, onAhead, first) {
   onAhead?.(first);
   for (let misses = 0; ;) {
     await new Promise((resolve) => setTimeout(resolve, 2500));
-    if (signal?.aborted) throw new Error('Try-on canceled.');
+    if (signal?.aborted) throw new Error('Try on was canceled.');
     try {
       const result = await send('GET', `${API}/tryon/${job}`, null, signal);
       misses = 0;
@@ -47,28 +47,28 @@ function send(method, url, data, signal) {
       const reader = new FileReader();
       if (request.status < 200 || request.status >= 300) {
         reader.onload = () => {
-          let message = `Try-on failed (${request.status}).`;
+          let message = `Try on didn’t work (status ${request.status}).`;
           try { message = JSON.parse(String(reader.result)).detail || message; } catch { /* Use status if server returns non-JSON. */ }
           reject(new Error(message));
         };
-        reader.onerror = () => reject(new Error('Try-on failed. Check the service configuration.'));
+        reader.onerror = () => reject(new Error('Try on didn’t work. Please try again.'));
         reader.readAsText(blob); return;
       }
       if (request.status === 202) {
-        reader.onload = () => { try { resolve(JSON.parse(String(reader.result))); } catch { reject(new Error('Try-on failed. Please try again.')); } };
-        reader.onerror = () => reject(new Error('Try-on failed. Please try again.'));
+        reader.onload = () => { try { resolve(JSON.parse(String(reader.result))); } catch { reject(new Error('Try on didn’t work. Please try again.')); } };
+        reader.onerror = () => reject(new Error('Try on didn’t work. Please try again.'));
         reader.readAsText(blob); return;
       }
-      if (!blob?.type?.startsWith('image/')) { reject(new Error('Try-on did not return an image.')); return; }
+      if (!blob?.type?.startsWith('image/')) { reject(new Error('Try on didn’t return a picture. Please try again.')); return; }
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error('The generated image could not be read.'));
       reader.readAsDataURL(blob);
     };
     request.onerror = () => { cleanup(); reject(Object.assign(new Error('Cannot reach the try-on service.'), { network: true })); };
-    request.ontimeout = () => { cleanup(); reject(new Error('Try-on timed out. Please try again.')); };
-    request.onabort = () => { cleanup(); reject(new Error('Try-on canceled.')); };
+    request.ontimeout = () => { cleanup(); reject(new Error('Try on took too long. Please try again.')); };
+    request.onabort = () => { cleanup(); reject(new Error('Try on was canceled.')); };
     signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) { cleanup(); reject(new Error('Try-on canceled.')); return; }
+    if (signal?.aborted) { cleanup(); reject(new Error('Try on was canceled.')); return; }
     request.send(data);
   });
 }

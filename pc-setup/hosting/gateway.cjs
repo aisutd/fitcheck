@@ -10,22 +10,27 @@ const ACCESS = path.join(__dirname, 'access.json');
 const PORT = Number(process.env.GATEWAY_PORT) || 8095;
 const MB = 1024 * 1024;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-// Anything not listed here is refused (deleting photos, URL imports, dataset tools, ...).
+// Anything not listed here is refused (deleting photos, dataset tools, ...).
+// Image links: the recognition server only downloads public addresses (checked again on every redirect).
 const ROUTES = [
   { port: 5050, method: 'POST', path: /^\/photos$/, limit: [40, 600], max: 4 * MB, total: 1500 },
   { port: 5070, method: 'POST', path: /^\/cutout$/, limit: [40, 600], max: 4 * MB },
   { port: 5050, method: 'POST', path: /^\/tag$/, limit: [40, 600], max: 4 * MB },
+  { port: 5050, method: 'POST', path: /^\/photos\/import$/, limit: [15, 600], max: 4096, total: 500 },
   { port: 5050, method: 'GET', path: /^\/photos\/[0-9a-f]{32}\.(jpg|jpeg|png|gif|webp)$/, limit: [600, 600] },
   { port: 8001, method: 'POST', path: /^\/tryon$/, limit: [8, 600], queue: true },
   { port: 8001, method: 'GET', path: /^\/tryon\/[0-9a-f]{32}$/, limit: [600, 600], poll: true },
   { port: 8787, method: 'POST', path: /^\/api\/bias\/analyze$/, limit: [15, 600], max: 8 * MB, ownAddress: true },
-  // Uses the owner's Groq key: short questions only, with a limit for everyone together.
-  { port: 5001, method: 'POST', path: /^\/api\/search-ai$/, limit: [10, 600], max: 4096, total: 500, hideErrors: true },
+  // Uses the owner's Groq key: short questions plus a list of closet names (no photos), with a limit for everyone together.
+  { port: 5001, method: 'POST', path: /^\/api\/search-ai$/, limit: [10, 600], max: 40 * 1024, total: 500, hideErrors: true },
   // Uses the owner's SerpApi searches. The shopping server also stops at 30 new searches an hour.
   { port: 8789, method: 'GET', path: /^\/shopping$/, limit: [20, 600], query: true },
   // Sally's privacy backend. Each request carries the visitor's own Supabase sign-in, which it checks.
   { port: 8000, method: ['GET', 'POST', 'PATCH', 'DELETE'], path: /^\/(rest\/v1\/privacy_settings|security\/activity|privacy\/(photos(\/[\w-]{1,64}(\/preview)?)?|categories\/[A-Za-z]{1,20}|data|export))$/, limit: [150, 600], max: 9 * MB, query: true,
     pass: ['authorization', 'prefer', 'accept', 'range', 'range-unit'], expose: ['content-range', 'preference-applied', 'content-disposition'] },
+  // Each account's own closet, quiz answers and saved photo of you, on the same backend (it checks the sign-in).
+  { port: 8000, method: ['GET', 'POST'], path: /^\/account\/data$/, limit: [240, 600], max: 25 * MB, pass: ['authorization'] },
+  { port: 8000, method: ['GET', 'POST', 'DELETE'], path: /^\/account\/photo$/, limit: [60, 600], max: 9 * MB, pass: ['authorization'] },
 ];
 const OPEN = new Set(['/apple-touch-icon.png', '/logo192.png', '/logo512.png', '/favicon.ico']);
 

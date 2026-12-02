@@ -2,15 +2,16 @@
 
 ## Description
 
-FitCheck is an AI wardrobe app. Photograph a piece of clothing and FitCheck removes the background, recognizes it and fills in its details. It then builds outfits from what you own for each occasion, shaped by a style quiz, shows a top on a photo of you, and checks how reliable its own clothing tags are.
+FitCheck is an AI wardrobe app. Photograph a piece of clothing and FitCheck removes the background, recognizes it and fills in its details. It then builds outfits from what you own for each occasion, shaped by a style quiz, shows clothes or a whole outfit on a photo of you, and checks how reliable its own clothing tags are.
 
 ## Technologies
 
-- **App:** Expo 57, React Native, Expo Router, Three.js (web, iOS and Android from one codebase)
+- **App:** Expo 57, React Native, Expo Router (web, iOS and Android from one codebase)
 - **Backend:** Python (Flask, FastAPI) and Node.js (Express)
 - **Models:** FashionCLIP (clothing recognition), ISNet (background removal), IDM-VTON (virtual try-on), scikit-learn (activity monitoring)
 - **APIs:** Groq (AI outfit ideas), Gemini (photo analysis), SerpApi (shopping), Supabase (cloud privacy)
 - **Tests:** Node logic suites, Playwright, pytest
+- **Deployment:** Docker and Docker Compose (one image per service)
 
 ## Quick start
 
@@ -24,7 +25,40 @@ npm run web
 
 Then open http://localhost:8081.
 
-The quiz, closet, avatar, outfits, saved looks and travel planner work without any keys or backend. To look around, open **Wardrobe → Demo Mode**: a sample closet of 49 real garments. The AI features need the backends below.
+## Docker
+
+Every service has its own Dockerfile, and Docker Compose runs them together:
+
+```bash
+cp docker/.env.example .env        # first time only; fill in the keys you have (all optional)
+docker compose up --build
+```
+
+Then open http://localhost:8080. Only the web container is published: it serves the app with nginx and forwards `/svc/<port>/...` to the other containers, the same paths the public site uses.
+
+| Image | Dockerfile | Port inside Docker | Needs |
+|---|---|---|---|
+| web | `Dockerfile` (repository root) | 8080 | Nothing. `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` turn on accounts |
+| search | `services/search/Dockerfile` | 5001 | `GROQ_API_KEY` |
+| shopping | `server/Dockerfile` (built from the repository root) | 8789 | `SERPAPI_KEY` |
+| analysis | `services/analysis/Dockerfile` | 8787 | `GEMINI_API_KEY` |
+| privacy | `services/privacy/Dockerfile` | 8000 | The Supabase settings above; saved data in a volume |
+| recognition | `services/recognition/Dockerfile` | 5050 | Nothing; downloads FashionCLIP (about 600 MB) on first start |
+| tryon | `services/tryon/Dockerfile` | 8001 | A model server: `MODEL_API_URL` and `MODEL_API_KEY` |
+| cutout | `pc-setup/cutout/Dockerfile` | 5070 | Nothing; the ISNet model is downloaded and checked during the build |
+| model | `pc-setup/tryon/Dockerfile` | 8002 | An NVIDIA GPU (12 GB+) and the IDM-VTON weights; see below |
+
+A feature whose key is missing says it's unavailable; the rest of the app keeps working. Any image builds on its own, for example `docker build -t fitcheck-search services/search`.
+
+For try-on on a machine with an NVIDIA GPU, set `MODEL_API_KEY`, `MODEL_CKPT_DIR` (the IDM-VTON `ckpt` folder) and `MODEL_FP16_DIR` (made once with `pc-setup/tryon/convert_weights.py`) in `.env`, then:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+```
+
+CI builds and starts every image on each pull request, except the GPU model image, whose compose file it only checks.
+
+The quiz, closet, outfits, saved looks and travel planner work without any keys or backend. To look around, tap **Try the sample closet**: 49 real garments. The AI features need the backends below.
 
 ## Features
 
@@ -32,11 +66,11 @@ The quiz, closet, avatar, outfits, saved looks and travel planner work without a
 |---|---|---|
 | Outfits | Builds looks for an occasion from your closet, matched to your quiz answers and colors that go together | Nothing |
 | Style quiz | 10 questions that shape your recommendations | Nothing |
-| Avatar | A 3D figure to style and turn around | Nothing |
+| Accounts | Log in to keep your closet, quiz answers and saved photo on any device | Privacy, Supabase |
 | Add an Item | Removes the photo's background and fills in the details, including occasions | Recognition, background removal |
-| Virtual try-on | Puts a top or jacket on a photo of you | Try-on |
+| Virtual try-on | Puts tops, jackets, pants, skirts, shorts and dresses on a photo of you, one piece or a whole outfit, and can add an uploaded piece to your closet | Try-on |
 | Fairness check | Reviews how confident the AI is about a clothing photo | Photo analysis |
-| AI outfit ideas | Suggests an outfit for anything you type | AI search |
+| AI outfit ideas | Suggests an outfit for anything you type, using your closet and your style quiz answers | AI search |
 | Shopping | Finds pieces that finish a look | Shopping |
 | Privacy & data | Saves privacy settings and flags unusual account activity | Privacy |
 
@@ -142,7 +176,7 @@ To stop, press `Ctrl+C` in each terminal.
 |---|---|
 | Team-labeled clothing photos | Teaching recognition the app's clothing labels |
 | [clothingdatasetsecondhand](https://huggingface.co/datasets/wargoninnovation/clothingdatasetsecondhand) (Wargön Innovation, CC BY 4.0) | Design and material labels, and fairness testing |
-| FitCheck team sample photos and clothingdatasetsecondhand | The demo closet's 49 garments (`assets/garments/`), backgrounds removed |
+| FitCheck team sample photos and clothingdatasetsecondhand | The sample closet's 49 garments (`assets/garments/`), backgrounds removed |
 | IDM-VTON released weights (CC BY-NC-SA 4.0) | Virtual try-on |
 
 `services/recognition/` has the labeling and evaluation tools. The trained weights and datasets are not in this repo, so a fresh clone uses the standard FashionCLIP model.
@@ -178,9 +212,9 @@ npm run test:web
 
 ```
 src/app/                 One file per screen (Expo Router)
-src/screens/             Wardrobe, quiz, outfits, search, shopping and avatar screens
-src/features/            Wardrobe, recognition, try-on, analysis, privacy, quiz, avatar and more
-src/features/wardrobe/demoCloset.js   The demo closet's garments and their details
+src/screens/             Login, wardrobe, quiz, outfits, search and shopping screens
+src/features/            Accounts, wardrobe, recognition, try-on, analysis, privacy, quiz and more
+src/features/wardrobe/demoCloset.js   The sample closet's garments and their details
 src/components/          Shared interface pieces
 services/recognition/    Clothing recognition server, labels and evaluation tools
 services/tryon/          Try-on backend that calls the IDM-VTON model server
@@ -188,10 +222,12 @@ services/analysis/       Photo analysis for the fairness check
 services/search/         AI outfit ideas
 services/privacy/        Privacy settings, photo storage and activity monitoring
 server/                  Shopping search
-scripts/                 Logic tests, the web start script and the avatar generator (scripts/avatar)
+scripts/                 Logic tests and the web start script
 tests/                   Playwright browser tests
-assets/                  Images, icons and the demo garments
+assets/                  Images, icons and the sample closet garments
 public/                  Home-screen icon and page template for the web app
 pc-setup/                Running the AI on one PC and putting the app online
 .env.example             Public service addresses to copy into .env.local
+Dockerfile, docker/      The web image and its nginx settings
+docker-compose*.yml      Every service together; the .gpu file adds the try-on model
 ```

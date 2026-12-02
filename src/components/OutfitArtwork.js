@@ -64,7 +64,7 @@ export default function OutfitArtwork({ items }) {
     {items.map((item) => <View key={item.id} style={[styles.garment, styles[item.category], !hasLayer && item.category === 'top' && styles.topSolo]}>
       <Garment item={item} />
     </View>)}
-    <Text style={styles.caption}>{items.every((item) => item.demo) ? 'DEMO CLOSET' : items.every((item) => garmentUri(item)) ? 'YOUR WARDROBE' : 'YOUR WARDROBE · SOME DRAWN'}</Text>
+    <Text style={styles.caption}>{items.every((item) => item.demo) ? 'SAMPLE CLOSET' : items.every((item) => garmentUri(item)) ? 'YOUR CLOSET' : 'YOUR CLOSET · SOME DRAWN'}</Text>
   </View>;
 }
 const styles = StyleSheet.create({

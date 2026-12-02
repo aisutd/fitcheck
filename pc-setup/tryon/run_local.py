@@ -9,8 +9,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BACKEND = HERE.parents[1] / 'fitcheck' / 'services' / 'tryon'
+# The app's own copy, which has Anna's garment-category change (the read-only clone doesn't).
+BACKEND = HERE.parents[1] / 'fitcheck-local' / 'services' / 'tryon'
 env = {**os.environ, 'MODEL_API_KEY': secrets.token_urlsafe(32), 'MODEL_API_URL': 'http://127.0.0.1:8002',
+       'MODEL_API_SUPPORTS_CATEGORY': 'true',
        'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONWARNINGS': 'ignore', 'PYTHONUNBUFFERED': '1'}
 
 

@@ -6,6 +6,6 @@ function applyRecognition(form, tags) {
     name: form.name || [tags.color, tags.item || tags.category].filter(Boolean).join(' '),
     clothingType: tags.item || form.clothingType, color: tags.color || form.color,
     material: tags.material || form.material || '', design: tags.design || form.design || '',
-    recognizedFit: tags.fit || '', fit: FIT_MAP[tags.fit] || form.fit };
+    recognizedFit: tags.fit || '', fit: FIT_MAP[tags.fit] || form.fit || tags.fit };
 }
 module.exports = { applyRecognition, CATEGORY_MAP };

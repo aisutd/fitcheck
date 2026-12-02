@@ -47,7 +47,8 @@ test('wishlist transfers use the same wardrobe store', async ({ page }) => {
   state.wishlistItems = [{ id: 'wishlist-shirt', name: 'Blue cotton shirt', category: 'top', color: 'Blue', available: true, occasions: [], fit: 'Regular', material: 'Cotton', design: 'Solid', brand: 'Original', createdAt: '2026-01-01T00:00:00.000Z' }];
   localStorage.setItem(key, JSON.stringify(state));
  });
- await page.goto('/collections'); await page.getByText('Wishlist', { exact: true }).click();
+ await page.goto('/wardrobe');
+ await page.getByRole('tab', { name: 'Wishlist', exact: true }).click();
  await page.getByRole('button', { name: 'Open Blue cotton shirt', exact: true }).click();
  await page.getByText('Move to Closet', { exact: false }).click();
  await expect.poll(() => page.evaluate(() => {

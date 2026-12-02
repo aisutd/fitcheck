@@ -8,6 +8,16 @@ const form = { id: 'recognized-dress', name: '', category: 'top', color: '', fit
 const recognized = applyRecognition(form, raw);
 assert.equal(recognized.category, 'onepiece'); assert.deepEqual(recognized.recognition, raw); assert.deepEqual(recognized.occasions, []);
 assert.equal(recognized.material, 'Cotton'); assert.equal(recognized.design, 'Solid');
+const recognizedTop = applyRecognition(form, {
+  category: 'Tops', item: 't-shirt', color: 'Black', material: 'Jersey', design: 'Minimal', fit: 'Muscle',
+});
+assert.equal(recognizedTop.name, 'Black t-shirt');
+assert.equal(recognizedTop.category, 'top');
+assert.equal(recognizedTop.clothingType, 't-shirt');
+assert.equal(recognizedTop.color, 'Black');
+assert.equal(recognizedTop.material, 'Jersey');
+assert.equal(recognizedTop.design, 'Minimal');
+assert.equal(recognizedTop.fit, 'Muscle');
 let wardrobe = addPersonalItem(createEmptyWardrobeState(), recognized);
 assert.ok(isWardrobeState(wardrobe));
 assert.equal(generateRecommendations('Work', getActiveWardrobeItems(wardrobe, [])).recommendations.length, 0);

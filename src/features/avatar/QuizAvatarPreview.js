@@ -4,7 +4,7 @@ import { Image, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions 
 import AvatarModel from './AvatarFigure';
 import { quizAvatarPreview } from '../quiz/quizAvatarPreview';
 import { carouselWindow, nextCarouselId, QUIZ_SHOPPING } from '../quiz/carouselModel';
-import { searchShopping } from '../shopping/shoppingClient';
+import { searchShopping, shoppingApiUrl } from '../shopping/shoppingClient';
 import { safeHttps } from '../shopping/shoppingModel';
 
 class PreviewBoundary extends React.Component {
@@ -29,7 +29,6 @@ export default function QuizAvatarPreview({ answers, questionId, customization, 
   const [shoppingError, setShoppingError] = useState('');
   const [imageErrors, setImageErrors] = useState({});
   const request = useRef(null);
-  const liveAvailable = Boolean(process.env.EXPO_PUBLIC_SHOPPING_API_URL);
   const product = examples[focusedId];
   const selectionFull = !selected.includes(focusedId) && selected.length >= group.max;
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
@@ -70,7 +69,7 @@ export default function QuizAvatarPreview({ answers, questionId, customization, 
   const fallback = <View style={styles.fallback}><Text style={styles.copy}>3D preview unavailable. Your selections still work.</Text></View>;
   const cardWidth = Math.min(112, width * 0.3);
   return <View style={styles.card}>
-    <Text style={styles.eyebrow}>YOUR STYLE, IN ORBIT</Text>
+    <Text style={styles.eyebrow}>PREVIEW AN OUTFIT</Text>
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.orbit, { height: Math.max(365, 260 + 110 * fontScale) }]}>
       <View accessibilityRole="image" accessibilityLabel={`Illustrative avatar preview: ${clothing.label}`} style={styles.stage}>
         {failed ? fallback : <PreviewBoundary key={attempt} onError={() => setFailed(true)} fallback={fallback}>
@@ -88,7 +87,7 @@ export default function QuizAvatarPreview({ answers, questionId, customization, 
           accessibilityLabel={`Preview ${option.label}${selected.includes(option.id) ? ', already selected as an answer' : ''}`}
           accessibilityHint="Changes the preview only. Use Add to answers to confirm this choice."
           onPress={() => focus(option.id)}
-          style={[styles.orbitItem, { width: cardWidth, left: width / 2 - cardWidth / 2 + offset * width * 0.33, top: offset === 0 ? 245 : 170 }, offset === 0 && styles.orbitFocus]}>
+          style={[styles.orbitItem, { width: cardWidth, left: width / 2 - cardWidth / 2 + offset * (width - cardWidth) / 3, top: offset === 0 ? 245 : 170 }, offset === 0 && styles.orbitFocus]}>
           {example?.image && !imageErrors[option.id] ? <Image source={{ uri: example.image }} style={styles.productImage} resizeMode="contain" accessible={false}
             onError={() => setImageErrors((current) => ({ ...current, [option.id]: true }))} /> :
             <Text accessible={false} style={styles.symbol}>{option.id.includes('shorts') ? '🩳' : QUIZ_SHOPPING[option.id].category === 'layer' ? '🧥' : '👕'}</Text>}
@@ -107,14 +106,14 @@ export default function QuizAvatarPreview({ answers, questionId, customization, 
     <Pressable accessibilityRole="button" accessibilityLabel={`${selected.includes(focusedId) ? 'Remove' : 'Add'} ${focused.label} ${selected.includes(focusedId) ? 'from' : 'to'} answers`}
       disabled={selectionFull} accessibilityState={{ disabled: selectionFull }}
       onPress={() => onChoose(group, focused)} style={[styles.confirm, selectionFull && { opacity: 0.6 }]}><Text style={styles.confirmText}>{selected.includes(focusedId) ? 'Remove from answers' : selectionFull ? 'Remove a choice to add this' : 'Add to answers'}</Text></Pressable>
-    <Text style={styles.copy}>Browse freely; only Add to answers changes your selections. Choose up to two. The avatar is illustrative, not an exact garment fit.</Text>
+    <Text style={styles.copy}>Choose up to two outfit ideas. Use Add to answers to save each choice.</Text>
     <View style={styles.controls}>
       {failed ? <Pressable accessibilityRole="button" style={styles.button} onPress={() => { setFailed(false); setReady(false); setAttempt((value) => value + 1); }}><Text style={styles.buttonText}>Retry 3D</Text></Pressable> : <>
         <Pressable accessibilityRole="button" accessibilityLabel="Turn avatar left" style={styles.button} onPress={() => setYaw((value) => value - Math.PI / 4)}><Text style={styles.buttonText}>Turn left</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Turn avatar right" style={styles.button} onPress={() => setYaw((value) => value + Math.PI / 4)}><Text style={styles.buttonText}>Turn right</Text></Pressable>
       </>}
     </View>
-    {liveAvailable ? <Pressable accessibilityRole="button" disabled={loading} accessibilityState={{ disabled: loading }} onPress={loadExample} style={styles.button}><Text style={styles.buttonText}>{loading ? 'Finding an example…' : 'Load a real shopping example'}</Text></Pressable> : <Text style={styles.copy}>Live shopping examples are not connected yet. Illustrated ideas remain available.</Text>}
+    {shoppingApiUrl ? <Pressable accessibilityRole="button" disabled={loading} accessibilityState={{ disabled: loading }} onPress={loadExample} style={styles.button}><Text style={styles.buttonText}>{loading ? 'Finding an example…' : 'Load a real shopping example'}</Text></Pressable> : null}
     {shoppingError ? <Text accessibilityRole="alert" style={styles.error}>{shoppingError}</Text> : null}
     {product ? <Pressable accessibilityRole="link" onPress={openExample} style={styles.example}>
       <Text style={styles.buttonText}>{product.title} ↗</Text>

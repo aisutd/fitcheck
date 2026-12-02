@@ -35,6 +35,9 @@ const styles = StyleSheet.create({
         paddingTop: 64,
         paddingBottom: 35,
     },
+    embeddedContainer: {
+        paddingTop: 0,
+    },
 
 
     //container for the clothing images.
@@ -93,45 +96,6 @@ const styles = StyleSheet.create({
 
     selectedFilterButtonText: {
         color: "#FFFFFF",
-    },
-
-    // Closet/Wishlist tab switcher, side by side with the active one
-    // underlined.
-    tabBar: {
-        flexDirection: "row",
-        marginBottom: 6,
-    },
-
-    tabButton: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 8,
-    },
-
-    tabText: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#777777",
-    },
-
-    activeTabText: {
-    color: "#252525",
-    },
-
-    activeTabUnderline: {
-    marginTop: 6,
-    width: "80%",
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: "#27483C",
-    },
-
-    // Replaces the old "N Clothing Items" subtitle - sits under the tab
-    // bar instead of under a now-removed "My Closet" header.
-    itemCountText: {
-    fontSize: 13,
-    color: "#777777",
-    marginBottom: 2,
     },
 
     // Newest/Oldest sort dropdown + search/filter icons row.

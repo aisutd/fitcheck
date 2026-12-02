@@ -277,7 +277,6 @@ export default function App({ activeScreen = 'suggest' }) {
       wardrobeState={wardrobeState}
       onOpenQuiz={openQuiz}
       onOpenWardrobe={openWardrobe}
-      avatarReady={avatarReady}
       avatarError={avatarError}
       onOpenAvatarStudio={() => {
         if (avatarReady) setScreen('avatar');

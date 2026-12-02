@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { chooseImage, Photo, validPhoto } from './photos';
 import { photoToJpeg } from '../../services/photoJpeg';
 import { tagPhoto } from '../recognition/photoService';
-import { buildGarmentDescription } from './garmentDescription';
+import { buildGarmentDescription, getGarmentCategory } from './garmentDescription';
 import { saveResult } from './saveResult';
 const C = {
   ivory: '#F7F3EC', forest: '#283421', olive: '#586648', oliveHover: '#46533A',
@@ -18,7 +18,7 @@ const space = { small: 8, medium: 16, large: 24, section: 32 };
 const radius = { pill: 999, card: 28 };
 
 type Tab = 'Your Photo' | 'Garment';
-export type ClosetGarment = { id: string; name: string; uri: string; garmentDescription: string };
+export type ClosetGarment = { id: string; name: string; uri: string; garmentDescription: string; garmentCategory?: string };
 const USUAL_SECONDS = 60;
 function friendly(message: string) {
   if (/status 422/.test(message)) return 'We couldn’t find a person in your photo. Use a clear photo of one person facing the camera.';
@@ -88,18 +88,21 @@ export default function VirtualTryOn({ initialGarment, onClose, closet = [], not
       const photo = await chooseImage(camera);
       if (!mounted.current || !photo) return;
       // Show the new preview immediately, without retaining an old garment description.
-      update(target, target === 'Garment' ? { ...photo, garmentDescription: undefined } : photo);
+      update(target, target === 'Garment' ? { ...photo, garmentDescription: undefined, garmentCategory: undefined } : photo);
       if (target === 'Your Photo' && !garmentPhoto) setTab('Garment');
       if (target === 'Garment') {
         setTagging(true);
         try {
           const tags = await tagPhoto(photo);
+          console.log('[Recognition] Raw tags:', tags);
           if (!tags || typeof tags !== 'object' || Array.isArray(tags)) throw new Error('Invalid recognition response.');
           const description = buildGarmentDescription({ recognition: tags });
-          if (description === 'a clothing item') throw new Error('No clothing details recognized.');
-          if (mounted.current) setGarmentPhoto(current => current?.uri === photo.uri ? { ...current, garmentDescription: description } : current);
-        } catch {
-          if (mounted.current) setMessage('FitCheck couldn’t read this top, but you can still try it on.');
+          const category = getGarmentCategory({ recognition: tags });
+          if (description === 'a clothing item' && category === 'unknown') throw new Error('No clothing details recognized.');
+          if (mounted.current) setGarmentPhoto(current => current?.uri === photo.uri ? { ...current, garmentDescription: description, garmentCategory: category } : current);
+        } catch (error) {
+          console.error('[Recognition] Tagging failed:', error);
+          if (mounted.current) setMessage('Recognition failed. You can still try it on.');
         }
       }
     }
@@ -109,7 +112,7 @@ export default function VirtualTryOn({ initialGarment, onClose, closet = [], not
   function pickFromCloset(item: ClosetGarment) {
     if (busyRef.current) return;
     const failed = () => { if (mounted.current) setMessage('That photo could not be opened. Choose another top.'); };
-    photoToJpeg({ uri: item.uri }).then(({ uri }) => Image.getSize(uri, (w, h) => { if (mounted.current) update('Garment', { uri, width: w, height: h, type: 'image', mimeType: 'image/jpeg', fileName: 'garment.jpg', garmentDescription: item.garmentDescription } as Photo); if (mounted.current) setPicked(item.id); }, failed), failed);
+    photoToJpeg({ uri: item.uri }).then(({ uri }) => Image.getSize(uri, (w, h) => { if (mounted.current) update('Garment', { uri, width: w, height: h, type: 'image', mimeType: 'image/jpeg', fileName: 'garment.jpg', garmentDescription: item.garmentDescription, garmentCategory: item.garmentCategory } as Photo); if (mounted.current) setPicked(item.id); }, failed), failed);
   }
   async function save() {
     try { await saveResult(generated); } catch (error) { if (mounted.current) setMessage(error instanceof Error ? error.message : 'The image could not be saved.'); }
@@ -148,6 +151,7 @@ export default function VirtualTryOn({ initialGarment, onClose, closet = [], not
             onError={() => { update(tab, null); controller.current?.abort(); setMessage('This image could not be displayed. Please choose another photo.'); }} />
           {tab === 'Garment' ? <ClosetPicker items={closet} selected={picked} disabled={loading || picking} onPick={pickFromCloset} /> : null}
           {tagging && <Text accessibilityLiveRegion="polite" style={s.tagStatus}>Reading the top…</Text>}
+          {tab === 'Garment' && garmentPhoto && !tagging && <Text accessibilityLiveRegion="polite" style={s.tagStatus}>Category: {garmentPhoto.garmentCategory || 'unknown'}</Text>}
           <PhotoGuidance />
           <Text style={s.modelNote}>Your photo is sent to the try-on service only when you press the button below. A new clothing photo is also sent to recognition so it can be described. The 3D avatar isn’t used here.</Text>
           <Checklist person={validPhoto(userPhoto)} garment={validPhoto(garmentPhoto)} />

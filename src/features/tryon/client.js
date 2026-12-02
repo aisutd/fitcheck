@@ -4,6 +4,7 @@ const API = serviceUrl(process.env.EXPO_PUBLIC_TRYON_API_URL, 8001);
 export async function generateTryOn(person, garment, signal, onAhead) {
   const data = new FormData();
   data.append('description', garment?.garmentDescription?.trim() || 'a clothing item');
+  data.append('category', garment?.garmentCategory || 'unknown');
   for (const [name, photo] of [['person', person], ['garment', garment]]) {
     if (!photo?.uri) throw new Error('Choose both a person and a garment photo.');
     if (Platform.OS === 'web') {

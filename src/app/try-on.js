@@ -1,4 +1,4 @@
-import { buildGarmentDescription } from '../features/tryon/garmentDescription';
+import { buildGarmentDescription, getGarmentCategory } from '../features/tryon/garmentDescription';
 import { resolveImageUri } from '../features/collections/photoSource';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useFitCheck } from '../fitcheckContext';
@@ -12,7 +12,7 @@ import { photoToJpeg } from '../services/photoJpeg';
 
 // The try-on model only changes upper-body clothing.
 const WORKS = ['top', 'layer'];
-const toGarment = (item) => ({ id: item.id, name: item.name, uri: resolveImageUri(garmentUri(item)), garmentDescription: buildGarmentDescription(item) });
+const toGarment = (item) => ({ id: item.id, name: item.name, uri: resolveImageUri(garmentUri(item)), garmentDescription: buildGarmentDescription(item), garmentCategory: getGarmentCategory(item) });
 
 export default function TryOnRoute() {
  const { items = '', demo = '' } = useLocalSearchParams();

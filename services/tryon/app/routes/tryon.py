@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 from pathlib import Path
 import httpx
 
@@ -13,6 +14,8 @@ router = APIRouter()
 
 MODEL_API_URL = os.getenv("MODEL_API_URL")
 MODEL_API_KEY = os.getenv("MODEL_API_KEY")
+# Enable only when the GPU server explicitly accepts this category field.
+MODEL_API_SUPPORTS_CATEGORY = os.getenv('MODEL_API_SUPPORTS_CATEGORY', 'false').lower() == 'true'
 
 
 @router.post("/tryon")
@@ -20,6 +23,7 @@ async def generate_tryon(
     person: UploadFile = File(...),
     garment: UploadFile = File(...),
     description: str = Form('a clothing item', max_length=500),
+    category: Literal['tops', 'bottoms', 'shoes', 'outerwear', 'dresses', 'suits', 'accessories', 'unknown'] = Form('unknown'),
 ):
     if person.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(400, "Invalid person image type")
@@ -45,17 +49,17 @@ async def generate_tryon(
 
     description = description.strip() or 'a clothing item'
     print(f'[Try-On] Garment description: {description!r}', flush=True)
+    print(f'[Try-On] Garment category: {category}; forwarded to model: {MODEL_API_SUPPORTS_CATEGORY}', flush=True)
+    model_data = {'description': description, 'steps': '30', 'seed': '42'}
+    if MODEL_API_SUPPORTS_CATEGORY:
+        model_data['category'] = category
 
     try:
         async with httpx.AsyncClient(timeout=600.0) as client:
             response = await client.post(
                 f"{MODEL_API_URL.rstrip('/')}/generate",
                 files=files,
-                data={
-                    "description": description,
-                    "steps": "30",
-                    "seed": "42",
-                },
+                data=model_data,
                 headers={"X-API-Key": MODEL_API_KEY},
             )
 

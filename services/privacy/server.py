@@ -57,8 +57,10 @@ def init_db():
 
 @asynccontextmanager
 async def lifespan(app):
+    # Without Supabase the server still starts (so a Docker setup without accounts keeps running),
+    # but every request that needs a signed-in person is refused: see verified_user.
     if not SUPABASE_URL or not PUBLISHABLE_KEY:
-        raise RuntimeError('Configure the Supabase URL and publishable key in services/privacy/.env.local.')
+        print('Supabase is not configured (services/privacy/.env.local): accounts and cloud privacy are off.', flush=True)
     init_db()
     app.state.photos = PhotoStore(DB, Path(os.environ.get('PHOTO_STORAGE_PATH', str(DB.parent / 'photos'))))
     app.state.accounts = AccountStore(Path(os.environ.get('ACCOUNT_STORAGE_PATH', str(DB.parent / 'accounts'))))
@@ -95,6 +97,8 @@ app.add_middleware(CORSMiddleware,
 
 
 async def verified_user(request: Request):
+    if not SUPABASE_URL or not PUBLISHABLE_KEY:
+        raise HTTPException(503, 'Accounts aren’t set up on this server.')
     authorization = request.headers.get('authorization', '')
     if not authorization.startswith('Bearer '):
         raise HTTPException(401, 'Please log in first.')
@@ -135,7 +139,7 @@ def record_event(user_id, endpoint, status, model):
 
 @app.get('/health')
 async def health():
-    return {'app': 'fitcheck-privacy', 'status': 'ready', 'model_training': 'synthetic-demo', 'photo_cleanup': app.state.cleanup_error or 'running'}
+    return {'app': 'fitcheck-privacy', 'status': 'ready', 'accounts': bool(SUPABASE_URL and PUBLISHABLE_KEY), 'model_training': 'synthetic-demo', 'photo_cleanup': app.state.cleanup_error or 'running'}
 
 
 @app.api_route('/rest/v1/privacy_settings', methods=['GET', 'POST', 'PATCH'])

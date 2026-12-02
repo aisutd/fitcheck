@@ -185,7 +185,9 @@ jobs:
           wait_for /svc/8787/health 200
           wait_for /svc/8001/health 200
           wait_for /svc/5070/health 200
-          wait_for /svc/8000/no-such-page 404
+          wait_for /svc/8000/health 200
+          # No Supabase in CI: the privacy server runs but refuses anything that needs a signed-in person.
+          wait_for /svc/8000/account/data 503
           wait_for /svc/9999/health 404
           # Recognition downloads FashionCLIP (about 600 MB) before it starts listening.
           wait_for /svc/5050/photos/00000000000000000000000000000000.jpg 404 200

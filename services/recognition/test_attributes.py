@@ -41,11 +41,13 @@ class AttributeTests(unittest.TestCase):
             for values in [dict(category='Accessories'),
                            dict(category='Tops', item='boots'),
                            dict(category='Shoes', fit='Skinny'),
-                           dict(color=42)]:
+                           dict(color=42),
+                           # Socks was retired as a category, so it is rejected like Accessories.
+                           dict(category='Socks', item='socks')]:
                 with self.subTest(values=values), self.assertRaises(ValueError):
                     read_labels(self.fixture(root, **values))
-            source = self.fixture(root, category='Socks', item='socks')
-            self.assertEqual(read_labels(source)[0]['labels'], {'category': 'Socks', 'item': 'socks'})
+            source = self.fixture(root, category='Tops', item='t-shirt')
+            self.assertEqual(read_labels(source)[0]['labels'], {'category': 'Tops', 'item': 't-shirt'})
             source = self.fixture(root, item='pants')
             self.assertNotIn('category', read_labels(source)[0]['labels'])
             source.write_text(source.read_text() * 2)

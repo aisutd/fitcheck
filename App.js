@@ -29,6 +29,7 @@ import KnowYouQuizScreen from './src/screens/KnowYouQuizScreen';
 import AvatarStudioScreen from './src/screens/AvatarStudioScreen';
 import SuggestScreen from './src/screens/SuggestScreen';
 import WardrobeScreen from './src/screens/WardrobeScreen';
+import LoginScreen from './src/screens/LoginScreen';
 
 function AppLoadingScreen() {
   return (
@@ -51,6 +52,7 @@ const FitCheckContext = createContext(null);
 export function useFitCheck() { return useContext(FitCheckContext); }
 
 export function FitCheckProvider({ children }) {
+  const [loggedIn, setLoggedIn] = useState(false);
   const setScreen = (next) => next === 'suggest' ? router.replace('/') : router.push('/' + next);
   const [draft, setDraft] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -201,7 +203,7 @@ export function FitCheckProvider({ children }) {
     }
   }
 
-  return <FitCheckContext.Provider value={{ setScreen, draft, profile, storageError, storageReady, wardrobeState, wardrobeError, wardrobeReady, avatarCustomization, avatarError, avatarReady, loading, setLoading, setLoadAttempt, openQuiz, persistWardrobe, persistAvatarCustomization, exitQuiz, commitProfile, cancelProfileEdit, persistDraft }}>{children}</FitCheckContext.Provider>;
+  return <FitCheckContext.Provider value={{ setScreen, draft, profile, storageError, storageReady, wardrobeState, wardrobeError, wardrobeReady, avatarCustomization, avatarError, avatarReady, loading, setLoading, setLoadAttempt, openQuiz, persistWardrobe, persistAvatarCustomization, exitQuiz, commitProfile, cancelProfileEdit, persistDraft }}>{loggedIn ? children : <LoginScreen onLogin={() => setLoggedIn(true)} />}</FitCheckContext.Provider>;
 }
 
 export default function App({ activeScreen = 'suggest' }) {

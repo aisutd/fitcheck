@@ -54,3 +54,21 @@ def test_garment_description_forwarding_and_fallback():
         assert client.post('/tryon', files=files(), data={'description': '   '}).status_code == 200
         assert client.post('/tryon', files=files(), data={'description': 'x' * 501}).status_code == 422
     assert received == ['black fitted cotton tank top', 'a clothing item', 'a clothing item']
+
+
+def test_category_forwarding_requires_model_support():
+    original_client = httpx.AsyncClient
+    received = []
+    def respond(request):
+        received.append(request.content)
+        return httpx.Response(200, content=b'png', headers={'content-type': 'image/png'})
+    with patch.object(route, 'MODEL_API_URL', 'https://model.example'), patch.object(route, 'MODEL_API_KEY', 'fixture'), patch.object(route.httpx, 'AsyncClient', side_effect=lambda **kwargs: original_client(transport=httpx.MockTransport(respond), **kwargs)):
+        with patch.object(route, 'MODEL_API_SUPPORTS_CATEGORY', False):
+            assert client.post('/tryon', files=files(), data={'category': 'shoes'}).status_code == 200
+        with patch.object(route, 'MODEL_API_SUPPORTS_CATEGORY', True):
+            assert client.post('/tryon', files=files(), data={'category': 'shoes'}).status_code == 200
+            assert client.post('/tryon', files=files()).status_code == 200
+        assert client.post('/tryon', files=files(), data={'category': 'invalid'}).status_code == 422
+    assert b'name="category"' not in received[0]
+    assert b'name="category"' in received[1] and b'\r\n\r\nshoes\r\n' in received[1]
+    assert b'\r\n\r\nunknown\r\n' in received[2]

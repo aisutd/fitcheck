@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-const { buildGarmentDescription } = require('../src/features/tryon/garmentDescription');
+const { buildGarmentDescription, getGarmentCategory } = require('../src/features/tryon/garmentDescription');
 
 function deferred() {
   let resolve, reject;
@@ -53,7 +53,7 @@ function screen(initialGarment = null) {
       if (name === './client') return { generateTryOn: async () => { state.modelCalls++; return 'data:image/png;base64,result'; } };
       if (name === '../recognition/photoService') return { tagPhoto: () => { state.tagCalls++; return state.recognition.promise; } };
       if (name === '../../services/photoJpeg') return { photoToJpeg: async (photo) => photo };
-      if (name === './garmentDescription') return { buildGarmentDescription };
+      if (name === './garmentDescription') return { buildGarmentDescription, getGarmentCategory };
       if (name === './saveResult') return { saveResult: async () => {} };
       throw Error(`Unexpected import ${name}`);
     },
@@ -90,17 +90,20 @@ function screen(initialGarment = null) {
   assert.equal(view.component('Button').disabled, true, 'Generate blocked while tagging');
   await view.component('Button').onPress();
   assert.equal(view.state.modelCalls, 0);
-  view.state.recognition.resolve({ color: 'Black', fit: 'Fitted', material: 'Cotton', item: 'Tank Top' });
+  view.state.recognition.resolve({ color: 'Black', fit: 'Fitted', material: 'Cotton', item: 'Tank Top', category: 'Tops', scores: { category: .9, color: .9, fit: .9, material: .9, item: .9 } });
   await upload.pending;
   assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, 'black fitted cotton tank top');
+  assert.equal(view.component('PhotoUploadCard').photo.garmentCategory, 'tops');
   assert.equal(view.component('Button').disabled, false);
   await (await view.choose('Garment', null)).pending;
   assert.equal(view.state.tagCalls, 1, 'Cancel must preserve tags without another recognition call');
   assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, 'black fitted cotton tank top');
+  assert.equal(view.component('PhotoUploadCard').photo.garmentCategory, 'tops');
 
   view.state.recognition = deferred();
   const replacement = await view.choose('Garment', photo('replacement'));
   assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, undefined, 'Old tags must not describe a replacement');
+  assert.equal(view.component('PhotoUploadCard').photo.garmentCategory, undefined);
   view.state.recognition.reject(Error('Recognition unavailable'));
   await replacement.pending;
   assert.equal(view.component('Button').disabled, false, 'Fallback remains usable');

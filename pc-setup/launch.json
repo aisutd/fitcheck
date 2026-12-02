@@ -1,0 +1,105 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fitcheck",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-r",
+        "./hosting/loopback.cjs",
+        "fitcheck-local/scripts/dev-web.cjs"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "recognition",
+      "runtimeExecutable": "fitcheck/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "Steven/local-pc/recognition_server.py"
+      ],
+      "port": 5050
+    },
+    {
+      "name": "tryon",
+      "runtimeExecutable": "Anna/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "Anna/local-pc/run_local.py"
+      ],
+      "port": 8001
+    },
+    {
+      "name": "fairness",
+      "runtimeExecutable": "Ashish/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "Ashish/local-pc/run_local.py"
+      ],
+      "port": 8787
+    },
+    {
+      "name": "phone",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "fitcheck-local/scripts/serve-web.cjs",
+        "--port",
+        "8090"
+      ],
+      "port": 8090
+    },
+    {
+      "name": "online",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "hosting/host.cjs",
+        "--public"
+      ],
+      "port": 8095
+    },
+    {
+      "name": "search",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-r",
+        "./hosting/loopback.cjs",
+        "--env-file=fitcheck-local/services/search/.env.local",
+        "fitcheck-local/services/search/server.cjs"
+      ],
+      "port": 5001
+    },
+    {
+      "name": "shopping",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-r",
+        "./hosting/loopback.cjs",
+        "--env-file=fitcheck-local/server/.env.local",
+        "fitcheck-local/server/shopping.cjs"
+      ],
+      "port": 8789
+    },
+    {
+      "name": "cutout",
+      "runtimeExecutable": "Anna/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "Steven/local-pc/cutout_server.py"
+      ],
+      "port": 5070
+    },
+    {
+      "name": "privacy",
+      "runtimeExecutable": "fitcheck-local/services/privacy/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "server:app",
+        "--app-dir",
+        "fitcheck-local/services/privacy",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--no-access-log"
+      ],
+      "port": 8000
+    }
+  ]
+}

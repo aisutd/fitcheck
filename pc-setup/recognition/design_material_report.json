@@ -1,0 +1,48 @@
+{
+  "design": {
+    "settings": {
+      "pull": 0.5,
+      "power": 0
+    },
+    "test_photos": 5121,
+    "always the most common": {
+      "accuracy": 0.6194102764129639,
+      "per_label_average": 0.1111111111111111
+    },
+    "current app": {
+      "accuracy": 0.16891232132911682,
+      "per_label_average": 0.344223167333338
+    },
+    "current app, dataset labels only": {
+      "accuracy": 0.6834602952003479,
+      "per_label_average": 0.5247238013479445
+    },
+    "trained": {
+      "accuracy": 0.8556922674179077,
+      "per_label_average": 0.6471416552861532
+    }
+  },
+  "material": {
+    "settings": {
+      "pull": 0,
+      "power": 0
+    },
+    "test_photos": 6086,
+    "always the most common": {
+      "accuracy": 0.4275386333465576,
+      "per_label_average": 0.1
+    },
+    "current app": {
+      "accuracy": 0.17186987400054932,
+      "per_label_average": 0.18805898025166243
+    },
+    "current app, dataset labels only": {
+      "accuracy": 0.2980611324310303,
+      "per_label_average": 0.32388875451870264
+    },
+    "trained": {
+      "accuracy": 0.584620475769043,
+      "per_label_average": 0.346800322458148
+    }
+  }
+}

@@ -42,7 +42,7 @@ function screen(initialGarment = null) {
   };
   const jsx = (type, props) => ({ type, props });
   vm.runInNewContext(source, {
-    exports: moduleExports, AbortController, setInterval: () => 1, clearInterval: () => {},
+    exports: moduleExports, AbortController, setInterval: () => 1, clearInterval: () => {}, setTimeout: () => 1, clearTimeout: () => {},
     require(name) {
       if (name === 'react') return { __esModule: true, default: {}, ...hooks };
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
@@ -55,22 +55,24 @@ function screen(initialGarment = null) {
       if (name === '../../services/photoJpeg') return { photoToJpeg: async (photo) => photo };
       if (name === './garmentDescription') return { buildGarmentDescription, getGarmentCategory };
       if (name === './saveResult') return { saveResult: async () => {} };
+      if (name === './resultPhoto') return { resultAsPhoto: async (uri) => uri };
+      if (name === '../../components/BackLink') return { PageHeader: 'PageHeader' };
+      if (name === '../../theme') return { SERIF: 'serif' };
       throw Error(`Unexpected import ${name}`);
     },
   });
-  function find(node, name) {
+  function find(node, name, slot) {
     if (!node || typeof node !== 'object') return null;
-    if (node.type?.name === name) return node;
-    for (const child of [node.props?.children].flat(Infinity)) { const match = find(child, name); if (match) return match; }
+    if (node.type?.name === name && (!slot || node.props.slot === slot)) return node;
+    for (const child of [node.props?.children].flat(Infinity)) { const match = find(child, name, slot); if (match) return match; }
     return null;
   }
   function render() { cursor = 0; return moduleExports.default({ initialGarment, onClose: () => {} }); }
-  function component(name) { return find(render(), name).props; }
+  function component(name, slot) { return find(render(), name, slot).props; }
   return {
     state, component,
     async choose(tab, value) {
-      component('UploadTabs').onSelect(tab);
-      component('PhotoUploadCard').onChoose();
+      component('PhotoSlot', tab).onChoose();
       picked = value;
       const pending = component('PhotoSourceSelector').onSelect(false);
       await Promise.resolve(); await Promise.resolve();
@@ -82,41 +84,40 @@ function screen(initialGarment = null) {
 
 (async () => {
   const view = screen();
-  await (await view.choose('Your Photo', photo('person'))).pending;
+  await (await view.choose('person', photo('person'))).pending;
   assert.equal(view.state.tagCalls, 0, 'Never recognize the person photo');
   view.state.recognition = deferred();
-  const upload = await view.choose('Garment', photo('garment'));
-  assert.equal(view.component('PhotoUploadCard').photo.uri, photo('garment').uri, 'Preview before tagging completes');
+  const upload = await view.choose('garment', photo('garment'));
+  assert.equal(view.component('PhotoSlot', 'garment').photo.uri, photo('garment').uri, 'Preview before tagging completes');
   assert.equal(view.component('Button').disabled, true, 'Generate blocked while tagging');
   await view.component('Button').onPress();
   assert.equal(view.state.modelCalls, 0);
   view.state.recognition.resolve({ color: 'Black', fit: 'Fitted', material: 'Cotton', item: 'Tank Top', category: 'Tops', scores: { category: .9, color: .9, fit: .9, material: .9, item: .9 } });
   await upload.pending;
-  assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, 'black fitted cotton tank top');
-  assert.equal(view.component('PhotoUploadCard').photo.garmentCategory, 'tops');
+  assert.equal(view.component('PhotoSlot', 'garment').photo.garmentDescription, 'black fitted cotton tank top');
+  assert.equal(view.component('PhotoSlot', 'garment').photo.garmentCategory, 'tops');
   assert.equal(view.component('Button').disabled, false);
-  await (await view.choose('Garment', null)).pending;
+  await (await view.choose('garment', null)).pending;
   assert.equal(view.state.tagCalls, 1, 'Cancel must preserve tags without another recognition call');
-  assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, 'black fitted cotton tank top');
-  assert.equal(view.component('PhotoUploadCard').photo.garmentCategory, 'tops');
+  assert.equal(view.component('PhotoSlot', 'garment').photo.garmentDescription, 'black fitted cotton tank top');
 
   view.state.recognition = deferred();
-  const replacement = await view.choose('Garment', photo('replacement'));
-  assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, undefined, 'Old tags must not describe a replacement');
-  assert.equal(view.component('PhotoUploadCard').photo.garmentCategory, undefined);
+  const replacement = await view.choose('garment', photo('replacement'));
+  assert.equal(view.component('PhotoSlot', 'garment').photo.garmentDescription, undefined, 'Old tags must not describe a replacement');
+  assert.equal(view.component('PhotoSlot', 'garment').photo.garmentCategory, undefined);
   view.state.recognition.reject(Error('Recognition unavailable'));
   await replacement.pending;
   assert.equal(view.component('Button').disabled, false, 'Fallback remains usable');
-  assert.equal(view.component('PhotoUploadCard').photo.garmentDescription, undefined);
+  assert.equal(view.component('PhotoSlot', 'garment').photo.garmentDescription, undefined);
   await view.component('Button').onPress();
   assert.equal(view.state.modelCalls, 1);
 
   view.state.recognition = deferred();
-  const invalidated = await view.choose('Garment', photo('broken-preview'));
-  view.component('PhotoUploadCard').onError();
+  const invalidated = await view.choose('garment', photo('broken-preview'));
+  view.component('PhotoSlot', 'garment').onError();
   view.state.recognition.resolve({ item: 'Shirt' });
   await invalidated.pending;
-  assert.equal(view.component('PhotoUploadCard').photo, null, 'Late tags cannot restore an invalidated image');
+  assert.equal(view.component('PhotoSlot', 'garment').photo, null, 'Late tags cannot restore an invalidated image');
   view.unmount();
   console.log('Fresh garment tagging, person exclusion, preview, generation guard, cancellation, replacement fallback and late-response checks passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

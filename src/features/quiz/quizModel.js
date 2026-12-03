@@ -385,6 +385,19 @@ function hasAnyAnswer(answers) {
   );
 }
 
+// True when two sets of answers say the same thing. Order only matters for the ranked question.
+function sameAnswers(first, second) {
+  return QUIZ_QUESTIONS.every((question) => question.groups.every((group) => {
+    const a = first?.[question.id]?.[group.id], b = second?.[question.id]?.[group.id];
+    if (Array.isArray(a) || Array.isArray(b)) {
+      const left = Array.isArray(a) ? [...a] : [], right = Array.isArray(b) ? [...b] : [];
+      if (group.selection !== 'ranked') { left.sort(); right.sort(); }
+      return left.length === right.length && left.every((value, index) => value === right[index]);
+    }
+    return (a ?? null) === (b ?? null);
+  }));
+}
+
 function validateDraft(draft) {
   if (
     !draft ||
@@ -415,6 +428,7 @@ module.exports = {
   QUIZ_SCHEMA_VERSION,
   createBlankAnswers,
   hasAnyAnswer,
+  sameAnswers,
   isOptionSelected,
   movePriority,
   toggleMultipleChoice,

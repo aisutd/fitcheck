@@ -1,4 +1,5 @@
 import { SERIF } from '../theme';
+import { PageHeader } from '../components/BackLink';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -57,14 +58,10 @@ export default function ShoppingScreen({ occasion, initialCategory, style = '', 
   return (
     <SafeAreaView style={styles.page}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Text style={styles.eyebrow}>FITCHECK · THE EDIT</Text>
-          <Pressable accessibilityRole="button" onPress={onClose} style={styles.back}><Text style={styles.backText}>← Back</Text></Pressable>
-        </View>
+        <PageHeader onBack={onClose} />
         <Text accessibilityRole="header" style={styles.title}>The finishing touch.</Text>
         <Text style={styles.intro}>{occasion} · {missing.includes(category) ? 'Find a missing piece for this look.' : 'Explore an optional alternative for this look.'}</Text>
-        <Text style={styles.note}>Shopping suggestions · not in your wardrobe</Text>
-        <Text style={styles.label}>THE PIECE</Text>
+                <Text style={styles.label}>WHAT ARE YOU LOOKING FOR?</Text>
         <View style={styles.choices}>
           {Object.entries(SHOP_CATEGORIES).map(([id, label]) => (
             <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: category === id }}
@@ -73,18 +70,18 @@ export default function ShoppingScreen({ occasion, initialCategory, style = '', 
             </Pressable>
           ))}
         </View>
-        <Text style={styles.label}>MAXIMUM PER ITEM · USD</Text>
+        <Text style={styles.label}>MOST YOU’D SPEND ($)</Text>
         <TextInput accessibilityLabel="Maximum price per item in US dollars, optional" keyboardType="decimal-pad"
           placeholder="Any price" placeholderTextColor="#6C7771" value={budget}
           onChangeText={(value) => { clearResults(); setBudget(value); }} style={styles.input} />
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: loading }} disabled={loading} onPress={search} style={styles.search}>
-          <Text style={styles.selectedText}>{loading ? 'Finding your edit…' : 'Find pieces'}</Text>
+          <Text style={styles.selectedText}>{loading ? 'Searching shops…' : 'Find pieces'}</Text>
         </Pressable>
-        <Text style={styles.note}>Search sends this occasion, category and selected style to our shopping provider. Your photos and full quiz answers stay on your device.</Text>
+        <Text style={styles.note}>Only the occasion, the kind of piece and your style are searched. Your photos and quiz answers aren’t sent.</Text>
         {loading ? <ActivityIndicator accessibilityLabel="Loading shopping results" color="#27483C" style={styles.space} /> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {result ? <>
-          <Text accessibilityLiveRegion="polite" style={styles.label}>{result.products.length} PIECES · GOOGLE SHOPPING VIA SERPAPI</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.label}>{result.products.length} PIECES FOUND</Text>
           {!result.products.length ? <Text style={styles.intro}>No pieces found within these choices. Try a different category or a higher maximum price.</Text> : null}
           <View style={styles.grid}>
             {result.products.map((product) => (
@@ -100,8 +97,8 @@ export default function ShoppingScreen({ occasion, initialCategory, style = '', 
               </Pressable>
             ))}
           </View>
-          <Text style={styles.note}>Retrieved {new Date(result.fetchedAt).toLocaleString()}. Prices and availability may change. Shipping and tax may be extra; confirm details on the linked shopping page.</Text>
-        </> : !loading && !error ? <Text style={styles.intro}>A considered addition, when you need one. Choose a piece and search to see current listings.</Text> : null}
+          <Text style={styles.note}>Prices can change, and shipping or tax may be extra. Check on the shop’s page.</Text>
+        </> : !loading && !error ? <Text style={styles.intro}>Pick what you’re looking for, then tap Find pieces.</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );

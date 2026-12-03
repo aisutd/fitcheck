@@ -1,0 +1,88 @@
+# FitCheck: the web app and every service it uses, one container each.
+#
+#   cp docker/.env.example .env      # then fill in the keys you have (all optional)
+#   docker compose up --build        # open http://localhost:8080
+#
+# Only the web container is published. It serves the app and forwards /svc/<port>/... to the
+# others over Docker's internal network, so no other port needs to be opened.
+# Features whose key is missing say they're unavailable; the rest of the app still works.
+# Try-on needs a GPU model server: see docker-compose.gpu.yml.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *restart
+    build:
+      context: .
+      args:
+        SUPABASE_URL: ${SUPABASE_URL:-}
+        SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+    image: fitcheck/web
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on: [search, shopping, analysis, privacy, recognition, tryon, cutout]
+
+  search:
+    <<: *restart
+    build: services/search
+    image: fitcheck/search
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+
+  shopping:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: fitcheck/shopping
+    environment:
+      SERPAPI_KEY: ${SERPAPI_KEY:-}
+      SHOPPING_WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
+
+  analysis:
+    <<: *restart
+    build: services/analysis
+    image: fitcheck/analysis
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ALLOWED_ORIGINS: ${WEB_ORIGIN:-http://localhost:8080}
+
+  privacy:
+    <<: *restart
+    build: services/privacy
+    image: fitcheck/privacy
+    environment:
+      EXPO_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:-}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      APP_ORIGINS: ${WEB_ORIGIN:-http://localhost:8080}
+    volumes:
+      - privacy-data:/data
+
+  recognition:
+    <<: *restart
+    build: services/recognition
+    image: fitcheck/recognition
+    volumes:
+      - recognition-photos:/app/storage
+      - model-cache:/home/fitcheck/.cache
+
+  tryon:
+    <<: *restart
+    build: services/tryon
+    image: fitcheck/tryon
+    environment:
+      MODEL_API_URL: ${MODEL_API_URL:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_API_SUPPORTS_CATEGORY: "true"
+
+  cutout:
+    <<: *restart
+    build: pc-setup/cutout
+    image: fitcheck/cutout
+
+volumes:
+  privacy-data:
+  recognition-photos:
+  model-cache:

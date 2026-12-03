@@ -1,4 +1,4 @@
-"""Local development gateway: verified Supabase users, server logs, ML review flags."""
+﻿"""Local development gateway: verified Supabase users, server logs, ML review flags."""
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -16,6 +16,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
 
+from account_store import AccountStore, MAX_DATA, MAX_PHOTO
 from detection_runtime import ActivityModel
 from photo_store import PhotoStore
 
@@ -56,10 +57,13 @@ def init_db():
 
 @asynccontextmanager
 async def lifespan(app):
+    # Without Supabase the server still starts (so a Docker setup without accounts keeps running),
+    # but every request that needs a signed-in person is refused: see verified_user.
     if not SUPABASE_URL or not PUBLISHABLE_KEY:
-        raise RuntimeError('Configure the Supabase URL and publishable key in services/privacy/.env.local.')
+        print('Supabase is not configured (services/privacy/.env.local): accounts and cloud privacy are off.', flush=True)
     init_db()
     app.state.photos = PhotoStore(DB, Path(os.environ.get('PHOTO_STORAGE_PATH', str(DB.parent / 'photos'))))
+    app.state.accounts = AccountStore(Path(os.environ.get('ACCOUNT_STORAGE_PATH', str(DB.parent / 'accounts'))))
     app.state.owner_locks = {}
     app.state.cleanup_error = None
     app.state.model = await asyncio.to_thread(ActivityModel)
@@ -93,9 +97,11 @@ app.add_middleware(CORSMiddleware,
 
 
 async def verified_user(request: Request):
+    if not SUPABASE_URL or not PUBLISHABLE_KEY:
+        raise HTTPException(503, 'Accounts aren’t set up on this server.')
     authorization = request.headers.get('authorization', '')
     if not authorization.startswith('Bearer '):
-        raise HTTPException(401, 'Sign in to check account activity.')
+        raise HTTPException(401, 'Please log in first.')
     try:
         result = await request.app.state.http.get(f'{SUPABASE_URL}/auth/v1/user',
             headers={'apikey': PUBLISHABLE_KEY, 'Authorization': authorization})
@@ -133,7 +139,7 @@ def record_event(user_id, endpoint, status, model):
 
 @app.get('/health')
 async def health():
-    return {'app': 'fitcheck-privacy', 'status': 'ready', 'model_training': 'synthetic-demo', 'photo_cleanup': app.state.cleanup_error or 'running'}
+    return {'app': 'fitcheck-privacy', 'status': 'ready', 'accounts': bool(SUPABASE_URL and PUBLISHABLE_KEY), 'model_training': 'synthetic-demo', 'photo_cleanup': app.state.cleanup_error or 'running'}
 
 
 @app.api_route('/rest/v1/privacy_settings', methods=['GET', 'POST', 'PATCH'])
@@ -175,7 +181,7 @@ async def activity(request: Request, user_id: str = Depends(verified_user)):
         total = db.execute('select count(*) from events where account_id=? and timestamp>=?', (user_id, cutoff)).fetchone()[0]
         alerts = db.execute('select window,score,threshold,requests from alerts where account_id=? order by window desc limit 10', (user_id,)).fetchall()
     return {'requests_last_5_minutes': total, 'alerts': [dict(row) for row in alerts],
-        'model_training': 'synthetic-demo', 'scope': 'routed privacy settings and photo requests'}
+        'model_training': 'synthetic-demo', 'scope': 'routed privacy settings, account and photo requests'}
 
 
 def owner_lock(user_id):
@@ -251,6 +257,73 @@ async def delete_category(category: str, request: Request, user_id: str = Depend
     return {'deleted_photos': deleted}
 
 
+async def read_limited(request, limit, message):
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content) > limit:
+            raise HTTPException(413, message)
+    return bytes(content)
+
+
+def private_json(value):
+    return Response(json.dumps(value), media_type='application/json', headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/account/data')
+async def get_account_data(request: Request, user_id: str = Depends(verified_user)):
+    accounts = request.app.state.accounts
+    data = await asyncio.to_thread(accounts.read_data, user_id)
+    has_photo = await asyncio.to_thread(lambda: accounts.photo_path(user_id).exists())
+    await asyncio.to_thread(record_event, user_id, 'GET:account', 200, request.app.state.model)
+    return private_json({'data': data, 'has_photo': has_photo})
+
+
+@app.post('/account/data')
+async def save_account_data(request: Request, user_id: str = Depends(verified_user)):
+    body = await read_limited(request, MAX_DATA, 'Your closet is too large to back up. Remove some photos and try again.')
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise HTTPException(400, 'That data could not be read.')
+    async with owner_lock(user_id):
+        try:
+            await asyncio.to_thread(request.app.state.accounts.write_data, user_id, data)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+    await asyncio.to_thread(record_event, user_id, 'POST:account', 200, request.app.state.model)
+    return private_json({'saved': True})
+
+
+@app.get('/account/photo')
+async def get_account_photo(request: Request, user_id: str = Depends(verified_user)):
+    accounts = request.app.state.accounts
+    content = await asyncio.to_thread(accounts.read_photo, user_id)
+    if content is None:
+        raise HTTPException(404, 'No saved photo.')
+    await asyncio.to_thread(record_event, user_id, 'GET:account-photo', 200, request.app.state.model)
+    return Response(content, media_type=accounts.photo_type(content), headers={'Cache-Control': 'no-store'})
+
+
+@app.post('/account/photo')
+async def save_account_photo(request: Request, user_id: str = Depends(verified_user)):
+    content = await read_limited(request, MAX_PHOTO, 'Choose a photo smaller than 8 MB.')
+    async with owner_lock(user_id):
+        try:
+            await asyncio.to_thread(request.app.state.accounts.write_photo, user_id, content)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+    await asyncio.to_thread(record_event, user_id, 'POST:account-photo', 200, request.app.state.model)
+    return private_json({'saved': True})
+
+
+@app.delete('/account/photo')
+async def delete_account_photo(request: Request, user_id: str = Depends(verified_user)):
+    async with owner_lock(user_id):
+        deleted = await asyncio.to_thread(request.app.state.accounts.delete_photo, user_id)
+    return private_json({'deleted': deleted})
+
+
 @app.delete('/privacy/data')
 async def delete_data(request: Request, user_id: str = Depends(verified_user)):
     async with owner_lock(user_id):
@@ -258,6 +331,7 @@ async def delete_data(request: Request, user_id: str = Depends(verified_user)):
         # this endpoint deletes app data, not the user's authentication identity.
         await settings_request(request, user_id, 'DELETE')
         deleted = await asyncio.to_thread(request.app.state.photos.delete, user_id)
+        await asyncio.to_thread(request.app.state.accounts.delete_all, user_id)
         with connect() as db:
             db.execute('delete from events where account_id=?', (user_id,))
             db.execute('delete from alerts where account_id=?', (user_id,))
@@ -269,12 +343,19 @@ async def export_data(request: Request, format: str = 'zip', user_id: str = Depe
     async with owner_lock(user_id):
         settings = await settings_request(request, user_id)
         records = await asyncio.to_thread(request.app.state.photos.list, user_id)
+        account = await asyncio.to_thread(request.app.state.accounts.read_data, user_id)
+        saved_photo = await asyncio.to_thread(request.app.state.accounts.read_photo, user_id)
         if format == 'json':
-            return {'settings': settings, 'photos': records, 'note': 'Photo files are included in the browser ZIP export.'}
+            return {'settings': settings, 'photos': records, 'account': account, 'saved_photo': saved_photo is not None,
+                'note': 'Photo files are included in the browser ZIP export.'}
         archive = BytesIO()
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as zipped:
             zipped.writestr('settings.json', json.dumps(settings, indent=2))
             zipped.writestr('photos.json', json.dumps(records, indent=2))
+            if account is not None:
+                zipped.writestr('closet-and-answers.json', json.dumps(account, indent=2))
+            if saved_photo is not None:
+                zipped.writestr('saved-photo-of-you.jpg', saved_photo)
             for row in records:
                 for suffix, present in [('.original', row['original_present']), ('.png', row['preview_present'])]:
                     path = request.app.state.photos.path(row['id'], suffix)

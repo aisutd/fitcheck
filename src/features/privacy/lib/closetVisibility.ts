@@ -1,3 +1,4 @@
+import { accountsAvailable } from '../../account/account';
 import { getPrivacyClient } from './supabase';
 
 export type ClosetVisibility = 'Private' | 'Friends Only' | 'Public';
@@ -6,14 +7,15 @@ export type ClosetVisibility = 'Private' | 'Friends Only' | 'Public';
 let userPromise: Promise<string> | null = null;
 
 export async function getUserId(): Promise<string> {
+  // The logged-in account is checked every time, so switching accounts never shows someone else's settings.
+  const { data, error } = await getPrivacyClient().auth.getSession();
+  if (error) throw error;
+  if (data.session) return data.session.user.id;
+  if (accountsAvailable()) throw new Error('Log in to see your privacy settings.');
   if (!userPromise) {
     userPromise = (async () => {
       const supabase = getPrivacyClient();
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      if (data.session) return data.session.user.id;
-
-      // Standalone demo only. Integration will reuse the main app's session.
+      // Only builds without accounts use a temporary anonymous sign-in.
       const result = await supabase.auth.signInAnonymously();
       if (result.error) throw result.error;
       if (!result.data.user) throw new Error('Could not start a user session.');
@@ -60,5 +62,5 @@ export function visibilityError(error: unknown): string {
   if (error && typeof error === 'object' && 'message' in error) {
     return String(error.message);
   }
-  return 'Could not reach Supabase. Check your connection and try again.';
+  return 'Couldn’t reach your privacy settings. Check your connection and try again.';
 }

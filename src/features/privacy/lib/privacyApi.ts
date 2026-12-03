@@ -3,7 +3,7 @@ import { getUserId } from './closetVisibility';
 import { getPrivacyClient } from './supabase';
 
 export async function privacyRequest(path: string, init: RequestInit = {}) {
-  if (!activityApiUrl) throw new Error('The privacy backend URL is not configured.');
+  if (!activityApiUrl) throw new Error('Privacy settings aren’t connected right now.');
   await getUserId();
   const supabase = getPrivacyClient();
   const { data, error } = await supabase.auth.getSession();

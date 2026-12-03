@@ -470,7 +470,7 @@ function generateRecommendations(
   }));
   const moreAvailable = unseen.length > recommendations.length;
   const message = recommendations.length === 0
-    ? `No clothing in this wardrobe is tagged for ${occasion}. Add clothing and select its suitable occasions, or choose Demo Mode.`
+    ? `No clothing in this wardrobe is tagged for ${occasion}. Add clothing and pick its occasions, or try the sample closet.`
     : missingCategories.length
       ? `These are partial ideas from your available wardrobe. Missing ${joinLabels(missingCategories.map((item) => item.label))} for ${occasion}.`
       : !unseen.length && previousSignatures.length

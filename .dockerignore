@@ -1,0 +1,24 @@
+# Keep images small and keep private files out of every build.
+.git
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+.expo
+dist
+dist-*
+web-build
+test-results
+playwright-report
+.fitcheck-private
+**/storage
+**/.env
+**/.env.*
+!**/.env.example
+pc-setup/hosting/access.json
+pc-setup/hosting/model-api-key.txt
+pc-setup/hosting/*-link.txt
+**/*.sqlite3
+**/*.joblib
+**/*.safetensors
+**/*.onnx

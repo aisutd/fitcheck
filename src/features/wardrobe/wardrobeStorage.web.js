@@ -1,4 +1,5 @@
 import { importLegacyCollections } from './legacyCollections';
+import { notifyLocalChange } from '../account/localChanges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { readLarge, removeLarge, writeLarge } from './largeStore.web';
@@ -43,7 +44,7 @@ export async function loadWardrobeState() {
 }
 export function saveWardrobeState(state) {
   if (!isWardrobeState(state)) return Promise.reject(new Error('The wardrobe data is invalid and was not saved.'));
-  const next = writes.then(() => writeState(JSON.stringify(state)));
+  const next = writes.then(() => writeState(JSON.stringify(state))).then(notifyLocalChange);
   writes = next.catch(() => {}); return next;
 }
 export async function saveWardrobePhoto(sourceUri) {

@@ -1,4 +1,5 @@
 import { SERIF } from '../../theme';
+import { PageHeader } from '../../components/BackLink';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +10,8 @@ import { PhotoRetentionSettings, PrivacyExtras } from './PrivacyExtras';
 import { PhotoLibrary } from './PhotoLibrary';
 import { privacyRequest, resetPrivacyScreen, onPrivacyReset } from './lib/privacyApi';
 import { SecurityActivity } from './SecurityActivity';
+import { accountsAvailable, clearDeviceCopy } from '../account/account';
+import { useFitCheck } from '../../fitcheckContext';
 import { OfflineContext } from './lib/offline';
 import { countMockRecords, initialMockData } from './privacyData';
 import { usePrivacyPreference } from './lib/privacyPreferences';
@@ -48,6 +51,7 @@ export function PrivacyDataScreen({ onBack, privacyPolicyUrl }: { onBack?: () =>
   const [dropdown, setDropdown] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
+  const fitcheck = useFitCheck();
   const [deleteError, setDeleteError] = useState('');
   const [photoCount, setPhotoCount] = useState(0);
   const [policyVisible, setPolicyVisible] = useState(false);
@@ -115,6 +119,11 @@ export function PrivacyDataScreen({ onBack, privacyPolicyUrl }: { onBack?: () =>
     setDeletingAll(true); setDeleteError('');
     try {
       await privacyRequest('/privacy/data', { method: 'DELETE' });
+      // With accounts, the closet on this device is the account's copy, so it goes too.
+      if (accountsAvailable()) await clearDeviceCopy();
+      fitcheck?.setHasSavedPhoto?.(false);
+      fitcheck?.setLoading?.(true);
+      fitcheck?.setLoadAttempt?.((attempt: number) => attempt + 1);
       resetPrivacyScreen();
     } catch (error) { setDeleteError(visibilityError(error)); }
     finally { setDeletingAll(false); }
@@ -123,17 +132,13 @@ export function PrivacyDataScreen({ onBack, privacyPolicyUrl }: { onBack?: () =>
   return <OfflineContext.Provider value={offline}><SafeAreaView style={s.safe}>
     <StatusBar style="dark" />
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <View style={s.topbar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to home" onPress={() => onBack ? onBack() : setNotice('You’re already on the first screen.')} style={({ pressed }) => [{ minHeight: 44, justifyContent: 'center', paddingRight: 12 }, pressed && s.pressed]}><Text style={{ color: C.deep, fontSize: 14, fontWeight: '700' }}>← Home</Text></Pressable>
-        <View style={s.brand}><View style={s.brandDot} /><Text style={s.brandText}>FITCHECK</Text></View>
-        <View style={{ width: 42 }} />
-      </View>
+      <PageHeader onBack={() => onBack ? onBack() : setNotice('You’re already on the first screen.')} />
 
       <View style={s.heading}><Text style={s.eyebrow}>YOUR SPACE. YOUR RULES.</Text><Text style={s.title}>Privacy & Data<Text style={{ color: C.purple }}>.</Text></Text><Text style={s.subtitle}>What FitCheck keeps, and the choices you have.</Text></View>
 
       {offline && <View accessibilityRole="alert" style={s.offline}><Text style={s.cardTitle}>Cloud privacy isn’t connected</Text><Text style={s.description}>The settings below can’t be loaded or changed right now.</Text><Pressable accessibilityRole="button" onPress={() => resetPrivacyScreen()} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: C.deep, fontWeight: '700', fontSize: 14 }}>Try again</Text></Pressable></View>}
 
-      <View style={s.card}><Text style={s.cardTitle}>Where your things are kept</Text><Text style={s.description}>On this device: your closet, quiz, avatar, saved looks and fairness checks.</Text><Text style={s.description}>Sent only when you use them: clothing photos go to recognition and the fairness check, and your photo goes to try-on.</Text><Text style={s.description}>In the cloud: only the photos and settings you save on this screen. These controls don’t change what’s on your device.</Text></View>
+      <View style={s.card}><Text style={s.cardTitle}>Where your things are kept</Text>{accountsAvailable() ? <Text style={s.description}>With your account: your closet, quiz answers, saved looks and the photo of you that you chose to save. Only you can open them after logging in. This device keeps a copy while you’re logged in and clears it when you log out.</Text> : <Text style={s.description}>On this device: your closet, quiz answers and saved looks.</Text>}<Text style={s.description}>On this device only: fairness checks.</Text><Text style={s.description}>Sent only when you use them: clothing photos go to recognition and the fairness check, and your photo goes to try-on.</Text></View>
 
       <LinearGradient colors={['#27483C', '#243528']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
         <View style={s.orbitOne} /><View style={s.orbitTwo} />
@@ -200,7 +205,7 @@ export function PrivacyDataScreen({ onBack, privacyPolicyUrl }: { onBack?: () =>
     {notice && <Pressable accessibilityRole="button" accessibilityLabel={`${notice} Dismiss message`} accessibilityLiveRegion="polite" onPress={() => setNotice(null)} style={s.toast}><Icon name="checkmark-circle" color={C.teal} /><Text style={s.toastText}>{notice}</Text><Icon name="close" size={17} color={C.muted} /></Pressable>}
     <Modal visible={confirm} transparent animationType="fade" onRequestClose={() => setConfirm(false)}>
       <View style={s.modalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Dismiss confirmation" accessibilityRole="button" onPress={() => setConfirm(false)} /><View style={s.modalCard} accessibilityViewIsModal>
-        <View style={s.modalIcon}><Icon name="trash-outline" color={C.deep} size={30} /></View><Text style={s.modalTitle}>Delete cloud data?</Text><Text style={s.modalDescription}>This action will permanently delete your stored information and cannot be undone.</Text><Text style={s.modalDemo}>Clothes, looks and quiz answers on this device stay. Photos sent to recognition or try-on are not covered.</Text>
+        <View style={s.modalIcon}><Icon name="trash-outline" color={C.deep} size={30} /></View><Text style={s.modalTitle}>Delete cloud data?</Text><Text style={s.modalDescription}>This action will permanently delete your stored information and cannot be undone.</Text><Text style={s.modalDemo}>{accountsAvailable() ? 'Your closet, saved looks, quiz answers and saved photo of you are deleted from your account and this device. You stay logged in and can start fresh.' : 'Your privacy settings and the photos on this screen are deleted from FitCheck’s computer. Your closet on this device stays.'} Photos already sent to recognition or try-on are not covered.</Text>
         <Pressable accessibilityRole="button" style={({ pressed }) => [s.confirmButton, pressed && s.pressed]} disabled={deletingAll} onPress={() => { void deleteAll(); }}><Text style={s.confirmText}>{deletingAll ? 'Deleting...' : 'Delete Data'}</Text></Pressable>
         <Text accessibilityLiveRegion="polite" style={s.description}>{deleteError}</Text>
         <Pressable accessibilityRole="button" disabled={deletingAll} style={({ pressed }) => [s.cancelButton, pressed && s.pressed]} onPress={() => setConfirm(false)}><Text style={s.cancelText}>Cancel</Text></Pressable>
@@ -209,11 +214,7 @@ export function PrivacyDataScreen({ onBack, privacyPolicyUrl }: { onBack?: () =>
     <Modal visible={policyVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setPolicyVisible(false)}>
       <SafeAreaView style={s.safe}>
         <ScrollView contentContainerStyle={s.content}>
-          <View style={s.topbar}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to Privacy and Data" onPress={() => setPolicyVisible(false)} style={({ pressed }) => [s.back, pressed && s.pressed]}><Icon name="arrow-back" color={C.deep} /></Pressable>
-            <View style={s.brand}><View style={s.brandDot} /><Text style={s.brandText}>FITCHECK</Text></View>
-            <View style={{ width: 42 }} />
-          </View>
+          <PageHeader label="Privacy & data" onBack={() => setPolicyVisible(false)} />
           <View style={s.heading}>
             <Text style={s.eyebrow}>PRIVACY & TRANSPARENCY</Text>
             <Text accessibilityRole="header" style={s.title}>Privacy Policy<Text style={{ color: C.purple }}>.</Text></Text>
@@ -225,15 +226,15 @@ export function PrivacyDataScreen({ onBack, privacyPolicyUrl }: { onBack?: () =>
           </View>
           <View style={s.card}>
             <Text accessibilityRole="header" style={s.cardTitle}>How it works</Text>
-            <Text style={s.description}>Settings are kept in a Supabase account. Photos uploaded on the privacy screen are kept by FitCheck’s own server, which also watches for unusual account activity. Recognition, try-on and the fairness check use separate services.</Text>
+            <Text style={s.description}>Your privacy settings are saved to a private online account made just for this app. Photos you upload on this screen are kept on FitCheck’s own computer, which also looks out for unusual sign-ins. Reading clothes, try-on and the fairness check are separate.</Text>
           </View>
           <View style={s.card}>
             <Text accessibilityRole="header" style={s.cardTitle}>Privacy preferences</Text>
-            <Text style={s.description}>Preferences are saved to your account. Uploaded originals are removed after processing or when their deadline is due, unless you choose manual deletion. The backend must remain running for timed cleanup.</Text>
+            <Text style={s.description}>Preferences are saved to your account. Uploaded originals are removed after processing or when their deadline is due, unless you choose manual deletion. Timed cleanup happens while FitCheck’s computer is on.</Text>
           </View>
           <View style={s.card}>
             <Text accessibilityRole="header" style={s.cardTitle}>Private Mirror preview</Text>
-            <Text style={s.description}>Private Mirror produces a generic identity-free preview in the private backend. It does not reconstruct body shape or generate realistic clothing try-ons.</Text>
+            <Text style={s.description}>Private Mirror makes a simple preview that doesn’t show who you are. It doesn’t copy your body shape, and it isn’t the same as Try on.</Text>
           </View>
           <View style={s.card}>
             <Text accessibilityRole="header" style={s.cardTitle}>Deleting your data</Text>

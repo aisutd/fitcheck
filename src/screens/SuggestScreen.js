@@ -3,6 +3,9 @@ import { useStyleMemory, updateStyleMemory } from '../features/suggest/styleMemo
 import { recordFeedback, toggleSavedLook } from '../features/suggest/styleMemoryModel';
 import { router } from 'expo-router';
 import OutfitArtwork, { Garment } from '../components/OutfitArtwork';
+import { Wordmark } from '../components/BackLink';
+import { useFitCheck } from '../fitcheckContext';
+import { sameAnswers } from '../features/quiz/quizModel';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
@@ -38,13 +41,13 @@ export default function SuggestScreen({
   storageReady = true,
   wardrobeReady = true,
   wardrobeState = null,
-  avatarError = '',
   onOpenQuiz = () => {},
   onOpenWardrobe = () => {},
   onSwitchCloset = () => {},
   onRetryStorage = () => {},
 }) {
   const { width, fontScale } = useWindowDimensions();
+  const { account = null, logOut = () => {} } = useFitCheck() || {};
   const columns = fontScale > 1.3 ? 1 : width >= 1100 ? 3 : width >= 720 ? 2 : 1;
   const cardWidth = (Math.min(1200, width - 40) - (columns - 1) * 20) / columns;
   const [showRefine, setShowRefine] = useState(false);
@@ -99,7 +102,7 @@ export default function SuggestScreen({
       await updateStyleMemory((state) => kind === 'save'
         ? toggleSavedLook(state, context, recommendation.items)
         : recordFeedback(state, context, kind));
-      setMemoryNotice({ signature: recommendation.signature, text: kind === 'save' ? 'Saved looks updated on this device.' : 'Feedback saved. Review and enable learning in Style memory.' });
+      setMemoryNotice({ signature: recommendation.signature, text: kind === 'save' ? account ? 'Saved looks updated.' : 'Saved looks updated on this device.' : 'Feedback saved. You can turn on learning in Saved & travel.' });
     } catch (error) { setMemoryNotice({ signature: recommendation.signature, text: error.message }); }
     finally { setMemoryBusy(false); }
   }
@@ -135,7 +138,9 @@ export default function SuggestScreen({
 
   const openTools = () => router.push({ pathname: '/style-tools', params: { mode: wardrobeMode } });
   const savedCount = memory.data.saved.filter((look) => look.mode === wardrobeMode).length;
-  const quizLabel = draft ? 'Continue your quiz' : profile ? 'Your style profile' : 'Find your personal style';
+  // A draft that matches the saved profile isn't a quiz in progress.
+  const changing = draft && !(profile && sameAnswers(draft.answers, profile.answers));
+  const quizLabel = changing ? 'Continue your quiz' : profile ? 'Your style profile' : 'Find your personal style';
   function shop(recommendation) {
     const missing = REQUIRED_CATEGORY_LABELS.filter(({ id }) => (occasion !== 'Sleepwear' || id !== 'shoes') && !recommendation.items.some((item) => item.category === id || (['top', 'bottom'].includes(id) && item.category === 'onepiece'))).map(({ id }) => id);
     router.push({ pathname: '/shopping', params: {
@@ -149,37 +154,42 @@ export default function SuggestScreen({
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
           <View style={styles.header}>
-            <Text style={styles.wordmark}>fitcheck<Text style={styles.wordmarkDot}>.</Text></Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={() => router.push('/search')} style={styles.searchButton}><Ionicons name="search" size={17} color={ink} /><Text style={styles.link}>Search</Text></Pressable>
+            <Wordmark />
+            <View style={styles.headerActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={() => router.push('/search')} style={styles.searchButton}><Ionicons name="search" size={17} color={ink} /><Text style={styles.link}>Search</Text></Pressable>
+              {account ? <Pressable accessibilityRole="button" accessibilityLabel={`Log out of ${account.username}`} onPress={logOut} style={styles.logOut}><Text style={styles.link}>Log out</Text></Pressable> : null}
+            </View>
           </View>
+          {account ? <Text style={styles.signedIn}>Signed in as {account.username}</Text> : null}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nav}>
             <View style={[styles.navItem, styles.navActive]}><Text style={styles.navActiveText}>Outfits</Text></View>
             <NavButton label="Wardrobe" onPress={onOpenWardrobe} disabled={!wardrobeReady} />
             <NavButton label="Try on" onPress={() => router.push('/try-on')} />
-            <NavButton label="Avatar" onPress={() => router.push('/avatar')} />
+            <NavButton label="Fairness check" onPress={() => router.push('/analysis')} />
             <NavButton label={`Saved & travel${savedCount ? ` · ${savedCount}` : ''}`} onPress={openTools} />
+            <NavButton label="Privacy & data" onPress={() => router.push('/privacy')} />
           </ScrollView>
-          <View style={styles.closetBar}><View style={styles.modeDot} /><Text style={styles.modeText}>{wardrobeMode === 'demo' ? 'Showing the demo closet (real sample clothes)' : 'Showing your closet'}</Text>
-            {wardrobeReady ? <Pressable accessibilityRole="button" onPress={() => { setShownSignatures([]); onSwitchCloset(wardrobeMode === 'demo' ? 'personal' : 'demo'); }} style={styles.textButton}><Text style={styles.switchText}>{wardrobeMode === 'demo' ? 'Use my closet' : 'Try the demo closet'}</Text></Pressable> : null}
+          <View style={styles.closetBar}><View style={styles.modeDot} /><Text style={styles.modeText}>{wardrobeMode === 'demo' ? 'Showing the sample closet' : 'Showing your closet'}</Text>
+            {wardrobeReady ? <Pressable accessibilityRole="button" onPress={() => { setShownSignatures([]); onSwitchCloset(wardrobeMode === 'demo' ? 'personal' : 'demo'); }} style={styles.textButton}><Text style={styles.switchText}>{wardrobeMode === 'demo' ? 'Use my closet' : 'Try the sample closet'}</Text></Pressable> : null}
           </View>
           <View style={[styles.introRow, width >= 900 && styles.introRowWide]}>
           <View style={styles.hero}>
             <Text style={styles.eyebrow}>YOUR CLOSET. NEW POSSIBILITIES.</Text>
             <Text accessibilityRole="header" style={[styles.title, width < 600 && styles.titleSmall]}>Good outfits. Less effort.</Text>
-            <Text style={styles.subtitle}>{wardrobeMode === 'demo' ? 'Explore looks from our sample closet. Make them yours with Know You.' : 'A fresh way to wear the pieces you already own.'}</Text>
+            <Text style={styles.subtitle}>{wardrobeMode === 'demo' ? 'Looks from our sample closet. Take the style quiz to make them yours.' : 'A fresh way to wear the pieces you already own.'}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: !storageReady }} disabled={!storageReady} onPress={onOpenQuiz}
             style={({ pressed }) => [styles.quizBanner, width >= 900 && styles.quizBannerWide, pressed && styles.pressed, !storageReady && styles.disabled]}>
             <View style={styles.quizIcon}><Text style={styles.quizIconText}>✳</Text></View>
-            <View style={styles.flex}><Text style={styles.quizTitle}>{storageReady ? quizLabel : 'Style profile unavailable'}</Text><Text style={styles.quizSubtitle}>{draft ? 'Your progress is saved. Pick up where you left off.' : profile ? 'Your preferences, your priorities. Edit them anytime.' : '10 questions. Outfits that feel more like you.'}</Text></View>
+            <View style={styles.flex}><Text style={styles.quizTitle}>{storageReady ? quizLabel : 'Style profile unavailable'}</Text><Text style={styles.quizSubtitle}>{changing ? 'Your progress is saved. Pick up where you left off.' : profile ? 'Your preferences, your priorities. Edit them anytime.' : '10 questions. Outfits that feel more like you.'}</Text></View>
             <Text style={styles.arrow}>↗</Text>
           </Pressable>
           </View>
-          {storageError || avatarError || !wardrobeReady ? <View accessibilityRole="alert" style={styles.notice}>
-            <Text style={styles.body}>{storageError || avatarError || 'Your wardrobe is still loading.'}</Text>
+          {storageError || !wardrobeReady ? <View accessibilityRole="alert" style={styles.notice}>
+            <Text style={styles.body}>{storageError || 'Your wardrobe is still loading.'}</Text>
             <Pressable accessibilityRole="button" onPress={onRetryStorage} style={styles.textButton}><Text style={styles.link}>Retry loading</Text></Pressable>
           </View> : null}
-          {memory.error ? <Text accessibilityRole="alert" style={styles.error}>Style memory unavailable: {memory.error}</Text> : null}
+          {memory.error ? <Text accessibilityRole="alert" style={styles.error}>Saved looks and feedback couldn’t load: {memory.error}</Text> : null}
           <View style={styles.browseHeader}><Text accessibilityRole="header" style={styles.sectionTitle}>Dress for your day</Text>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRefine }} onPress={() => setShowRefine(!showRefine)} style={[styles.refineButton, showRefine && styles.refineActive]}><Text style={styles.link}>{showRefine ? 'Close filters −' : `Refine${weatherCondition ? ` · ${weatherCondition}` : ''} +`}</Text></Pressable>
           </View>
@@ -207,42 +217,39 @@ export default function SuggestScreen({
               return <View key={recommendation.signature} style={[styles.card, { width: cardWidth }]}>
                 <View style={styles.artwork}>
                   <OutfitArtwork items={recommendation.items} />
-                  <View style={styles.rankBadge}><Text style={styles.rankText}>{recommendation.rank === 1 ? 'THE TOP PICK' : `0${recommendation.rank} / THE EDIT`}</Text></View>
+                  {recommendation.rank === 1 ? <View style={styles.rankBadge}><Text style={styles.rankText}>TOP PICK</Text></View> : null}
                   <Pressable accessibilityRole="button" accessibilityLabel={isSaved ? 'Remove saved look' : 'Save this look'} accessibilityState={{ selected: isSaved, disabled: !memory.ready || memoryBusy || !recommendation.complete }} disabled={!memory.ready || memoryBusy || !recommendation.complete} onPress={() => remember(recommendation, 'save')} style={[styles.saveButton, (!memory.ready || memoryBusy || !recommendation.complete) && styles.disabled]}><Text style={[styles.saveIcon, isSaved && styles.savedIcon]}>{isSaved ? '♥' : '♡'}</Text></Pressable>
                   <View style={styles.completeBadge}><Text style={styles.completeText}>{recommendation.complete ? 'Complete look' : 'Needs a few pieces'}{recommendation.score != null ? ` · ${recommendation.score}% match` : ''}</Text></View>
                 </View>
-                <View style={styles.cardHeader}><Text accessibilityRole="header" style={styles.lookTitle}>{LOOK_TITLES[occasion]?.[recommendation.rank - 1] || `${occasion} edit`}</Text><Text style={styles.lookNumber}>0{recommendation.rank}</Text></View>
+                <View style={styles.cardHeader}><Text accessibilityRole="header" style={styles.lookTitle}>{LOOK_TITLES[occasion]?.[recommendation.rank - 1] || `${occasion} look`}</Text></View>
                 <Text style={styles.pieceSummary}>{recommendation.items.map((item) => item.name).join(' · ')}</Text>
                 <View style={styles.palette}>{recommendation.items.map((item) => <View key={item.id} accessibilityLabel={item.color || 'Color unspecified'} style={[styles.swatch, { backgroundColor: item.colorHex || '#A9ADA3' }]} />)}<Text style={styles.paletteCaption}>{recommendation.items.length} pieces</Text></View>
-                <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/try-on', params: { ...(wardrobeMode === 'demo' ? { demo: '1' } : {}), items: recommendation.items.map((item) => item.id).join(',') } })} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.primaryText}>Try on the top</Text><Text style={styles.primaryArrow}>→</Text></Pressable>
+                <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/try-on', params: { ...(wardrobeMode === 'demo' ? { demo: '1' } : {}), items: recommendation.items.map((item) => item.id).join(',') } })} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.primaryText}>Try it on</Text><Text style={styles.primaryArrow}>→</Text></Pressable>
                 <Pressable accessibilityRole="button" onPress={() => shop(recommendation)} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}><Text style={styles.link}>{recommendation.complete ? 'Shop similar pieces' : 'Shop for missing pieces'}</Text></Pressable>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} onPress={() => setOpenLook(isOpen ? '' : recommendation.signature)} style={styles.detailButton}><Text style={styles.link}>{isOpen ? 'Close outfit details' : 'View pieces & give feedback'}</Text><Text style={styles.arrowSmall}>{isOpen ? '−' : '+'}</Text></Pressable>
                 {memoryNotice.signature === recommendation.signature ? <Text accessibilityLiveRegion="polite" style={styles.body}>{memoryNotice.text}</Text> : null}
                 {isOpen ? <View style={styles.details}>
                   {recommendation.items.map((item) => <View key={item.id} style={styles.pieceRow}><View style={styles.pieceThumb}><Garment item={item} /></View><View style={styles.flex}><Text style={styles.pieceCategory}>{item.category}</Text><Text style={styles.pieceName}>{item.name}</Text></View></View>)}
                   {REQUIRED_CATEGORY_LABELS.filter(({ id }) => (occasion !== 'Sleepwear' || id !== 'shoes') && !recommendation.items.some((item) => item.category === id || (['top', 'bottom'].includes(id) && item.category === 'onepiece'))).map((item) => <Text key={item.id} style={styles.body}>Missing: {item.label}</Text>)}
-                  {wardrobeMode === 'personal' && recommendation.items.some((item) => item.photoUri) ? <View style={styles.wrap}><Pressable accessibilityRole="button" style={styles.choice} onPress={() => router.push({ pathname: '/analysis', params: { items: recommendation.items.map((item) => item.id).join(',') } })}><Text style={styles.choiceText}>Check a photo for fairness</Text></Pressable></View> : null}
                   <Text style={styles.filterLabel}>How does this feel?</Text>
                   <View style={styles.wrap}>{[['like','Like this'],['not-style','Not my style'],['too-warm','Too warm'],['too-cold','Too cold'],['comfortable','Comfortable']].map(([id,label]) => {
                     const disabled = !memory.ready || memoryBusy || (!weatherCondition && ['too-warm','too-cold','comfortable'].includes(id));
                     return <Pressable key={id} accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled }} onPress={() => remember(recommendation, id)} style={[styles.choice, disabled && styles.disabled]}><Text style={styles.choiceText}>{label}</Text></Pressable>;
                   })}</View>
                   {!weatherCondition ? <Text style={styles.body}>Choose weather in Refine to rate comfort.</Text> : null}
-                  <Pressable accessibilityRole="button" onPress={openTools} style={styles.textButton}><Text style={styles.link}>Review style memory →</Text></Pressable>
-                  {recommendation.feedbackPreference ? <Text style={styles.body}>Style feedback breaks equal-score ties; match percentages stay unchanged.</Text> : null}
+                  <Pressable accessibilityRole="button" onPress={openTools} style={styles.textButton}><Text style={styles.link}>See your saved feedback →</Text></Pressable>
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: expandedExplanation === recommendation.signature }} onPress={() => setExpandedExplanation(expandedExplanation === recommendation.signature ? '' : recommendation.signature)} style={styles.detailButton}><Text style={styles.link}>Why this outfit?</Text><Text style={styles.arrowSmall}>{expandedExplanation === recommendation.signature ? '−' : '+'}</Text></Pressable>
                   {expandedExplanation === recommendation.signature ? <View>
                     {recommendation.reasons.map((reason) => <Text key={reason} style={styles.body}>{reason}</Text>)}
-                    {recommendation.factors.map((factor) => <Text key={factor.id} style={styles.body}>{factor.label}: {factor.matched}/{factor.evaluated} details · weight {factor.weight} · {Math.round(factor.ratio * 100)}%</Text>)}
-                    <Text style={styles.body}>{recommendation.score == null ? 'No match percentage until enough preference details are available.' : 'Match uses available preference details; unknown details stay neutral.'}</Text>
-                    {profile?.answers?.q4?.priorities?.length === 3 ? <Text style={styles.body}>Your three priorities use weights 6 / 3 / 1 in saved order.</Text> : null}
+                    {recommendation.factors.filter((factor) => factor.evaluated).map((factor) => <Text key={factor.id} style={styles.body}>{factor.label}: {factor.matched} of {factor.evaluated} match what you told us</Text>)}
+                    {recommendation.score == null ? <Text style={styles.body}>Take the style quiz to see how well each look matches you.</Text> : null}
                   </View> : null}
                 </View> : null}
               </View>;
             })}
           </View>
-          {!result.recommendations.length ? <View style={styles.empty}><Text style={styles.sectionTitle}>{activeWardrobe.length ? `No outfits for ${occasion} yet.` : 'Your closet is empty.'}</Text><Text style={styles.subtitle}>{activeWardrobe.length ? `Open a piece in your wardrobe and add ${occasion} under Occasions, or pick another occasion above.` : 'Add your clothes to get outfits, or look around with the demo closet first.'}</Text><Pressable accessibilityRole="button" onPress={onOpenWardrobe} style={styles.primary}><Text style={styles.primaryText}>{activeWardrobe.length ? 'Open wardrobe' : 'Add my clothes'}</Text><Text style={styles.primaryArrow}>→</Text></Pressable>{wardrobeMode === 'personal' ? <Pressable accessibilityRole="button" onPress={() => onSwitchCloset('demo')} style={styles.secondary}><Text style={styles.link}>Try the demo closet</Text></Pressable> : null}</View> : <Pressable accessibilityRole="button" accessibilityState={{ disabled: !result.moreAvailable && !shownSignatures.length }} disabled={!result.moreAvailable && !shownSignatures.length} onPress={generateAnotherThree} style={[styles.moreButton, !result.moreAvailable && !shownSignatures.length && styles.disabled]}><Text style={styles.link}>{!result.moreAvailable && shownSignatures.length ? 'Start this edit again' : 'Discover another 3 looks'} ↻</Text></Pressable>}
-          <View style={styles.footer}><Pressable accessibilityRole="button" onPress={() => router.push('/privacy')} style={styles.textButton}><Text style={styles.link}>Privacy & data →</Text></Pressable><Pressable accessibilityRole="button" onPress={() => router.push('/analysis')} style={styles.textButton}><Text style={styles.link}>Fairness check →</Text></Pressable><Text style={styles.footerBrand}>A little more you.</Text><Text style={styles.footerText}>{wardrobeMode === 'demo' ? 'Demo closet · Real clothing photos, hand-written details. Some photos: clothingdatasetsecondhand, Wargön Innovation (CC BY 4.0)' : 'Styled from your personal wardrobe'} · {result.matchingItemCount} available pieces</Text></View>
+          {!result.recommendations.length ? <View style={styles.empty}><Text style={styles.sectionTitle}>{activeWardrobe.length ? `No outfits for ${occasion} yet.` : 'Your closet is empty.'}</Text><Text style={styles.subtitle}>{activeWardrobe.length ? `Open a piece in your wardrobe and add ${occasion} under Occasions, or pick another occasion above.` : 'Add your clothes to get outfits.'}</Text><Pressable accessibilityRole="button" onPress={onOpenWardrobe} style={styles.primary}><Text style={styles.primaryText}>{activeWardrobe.length ? 'Open wardrobe' : 'Add my clothes'}</Text><Text style={styles.primaryArrow}>→</Text></Pressable></View> : <Pressable accessibilityRole="button" accessibilityState={{ disabled: !result.moreAvailable && !shownSignatures.length }} disabled={!result.moreAvailable && !shownSignatures.length} onPress={generateAnotherThree} style={[styles.moreButton, !result.moreAvailable && !shownSignatures.length && styles.disabled]}><Text style={styles.link}>{!result.moreAvailable && shownSignatures.length ? 'Start over' : 'Discover another 3 looks'} ↻</Text></Pressable>}
+          <View style={styles.footer}><Text style={styles.footerBrand}>A little more you.</Text><Text style={styles.footerText}>{wardrobeMode === 'demo' ? `Sample closet · ${result.matchingItemCount} pieces. Some photos from clothingdatasetsecondhand by Wargön Innovation (CC BY 4.0).` : `From your closet · ${result.matchingItemCount} pieces`}</Text></View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -271,8 +278,9 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, paddingBottom: 30 },
   content: { width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: 20 },
   header: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  wordmark: { color: ink, fontSize: 34, fontWeight: '700', letterSpacing: -2 },
-  wordmarkDot: { color: '#8D9C69' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  logOut: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  signedIn: { color: '#61675F', fontSize: 12, marginTop: -6, marginBottom: 6 },
   searchButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderWidth: 1, borderColor: '#D9DCD1', borderRadius: 24 },
   closetBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, paddingTop: 8 },
   switchText: { fontSize: 12, color: ink, fontWeight: '700', textDecorationLine: 'underline', marginLeft: 4 },
@@ -329,7 +337,6 @@ const styles = StyleSheet.create({
   completeText: { color: ink, fontSize: 10 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
   lookTitle: { flex: 1, color: ink, fontFamily: SERIF, fontSize: 23 },
-  lookNumber: { fontSize: 11, color: '#6A7364' },
   pieceSummary: { color: '#62695F', fontSize: 12, lineHeight: 19, marginTop: 7, minHeight: 38 },
   palette: { flexDirection: 'row', gap: 5, alignItems: 'center', marginTop: 12, marginBottom: 16 },
   swatch: { width: 13, height: 13, borderRadius: 7, borderWidth: 1, borderColor: '#00000012' },

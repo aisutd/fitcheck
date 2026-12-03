@@ -359,7 +359,7 @@ export function BiasDetectionCard({ onAnalysesChange, initialImage }: BiasDetect
                 <Text style={styles.predictionKind}>IMAGE-ONLY VISUAL GROUP</Text>
                 <Text style={styles.predictionValue}>
                   {`${result.bodyTypeAssessment.visibleGroup.charAt(0).toUpperCase()}${result.bodyTypeAssessment.visibleGroup.slice(1)}`}
-                  {result.bodyTypeAssessment ? ` · ${result.bodyTypeAssessment.confidence}%` : ''}
+                  {result.bodyTypeAssessment ? ` · ${result.bodyTypeAssessment.confidence}% sure` : ''}
                 </Text>
               </View>
               {result.bodyTypeAssessment?.explanation

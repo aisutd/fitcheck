@@ -1,0 +1,31 @@
+# Adds the IDM-VTON try-on model on this machine's NVIDIA GPU and points the try-on backend at it.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+#
+# Needs the NVIDIA Container Toolkit, a GPU with 12 GB or more, and the weights (not in this repo):
+#   MODEL_CKPT_DIR   the IDM-VTON checkpoint folder from huggingface.co/yisol/IDM-VTON
+#   MODEL_FP16_DIR   half-precision copies made once with pc-setup/tryon/convert_weights.py
+# Set MODEL_API_KEY in .env to any long random string; the two containers share it.
+
+services:
+  model:
+    build: pc-setup/tryon
+    image: fitcheck/model
+    restart: unless-stopped
+    environment:
+      MODEL_API_KEY: ${MODEL_API_KEY:?Set MODEL_API_KEY in .env to a long random string}
+    volumes:
+      - ${MODEL_CKPT_DIR:?Set MODEL_CKPT_DIR to the IDM-VTON ckpt folder}:/workspace/Anna/IDM-VTON/ckpt:ro
+      - ${MODEL_FP16_DIR:?Set MODEL_FP16_DIR to the weights-fp16 folder}:/workspace/Anna/local-pc/weights-fp16:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  tryon:
+    environment:
+      MODEL_API_URL: http://model:8002
+    depends_on: [model]
